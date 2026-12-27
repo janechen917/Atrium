@@ -9,6 +9,7 @@ import { cn } from "@/core/ui";
 import { formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
 import { LinkedText } from "./task-title";
+import { MemoBadges } from "./memo-categories";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 
@@ -217,7 +218,10 @@ function MemoPopover({
       <ul className="thin-scroll max-h-[60dvh] divide-y divide-border/70 overflow-y-auto">
         {cluster.memos.map((m) => (
           <li key={m.id} className="px-4 py-3">
-            <p className="mb-1 pr-5 text-xs font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</p>
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 pr-5">
+              <time className="text-xs font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</time>
+              <MemoBadges memo={m} />
+            </div>
             <p
               className={cn(
                 "text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap",

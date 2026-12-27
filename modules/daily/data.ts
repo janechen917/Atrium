@@ -5,6 +5,7 @@ import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { linkImages, withImages } from "./images";
 import type { MemoImage } from "./image-model";
+import type { MemoCategory, Mood } from "./memo-category";
 import { monthGrid, today } from "./date";
 import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task } from "./schema";
 
@@ -145,13 +146,26 @@ function mentioned(uid: number, item: string) {
     ? sql`${dailyMemos.id} IN (SELECT memo_id FROM library_mentions WHERE user_id=${uid} AND item_id=${item})`
     : sql`0`;
 }
+// EXISTS 让同一条记录即使命中多个分类，也只参与一次统计和分页。
+function matchesCategory(categories: MemoCategory[]) {
+  const column = dailyMemos.categories;
+  const values = sql`CASE WHEN json_valid(${column}) THEN ${column} ELSE json_array(${column}) END`;
+  return sql`EXISTS (SELECT 1 FROM json_each(${values}) WHERE value IN ${categories})`;
+}
+
+function matchesMood(mood: Mood) {
+  return sql`EXISTS (SELECT 1 FROM json_each(${dailyMemos.moods}) WHERE value = ${mood})`;
+}
+
 /** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
 export function listMemos(
   userId: number,
-  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean; item?: string } = {},
+  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean; categories?: MemoCategory[]; mood?: Mood; item?: string } = {},
 ): MemoEntry[] {
   backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
+  if (opts.categories?.length) conds.push(matchesCategory(opts.categories));
+  if (opts.mood) conds.push(matchesMood(opts.mood));
   if (opts.favorites) conds.push(eq(dailyMemos.favorite, true));
   if (opts.item) conds.push(mentioned(userId, opts.item));
   const b = opts.before;
@@ -207,7 +221,7 @@ export function listMemosInRange(userId: number, first: string, last: string): M
 }
 
 /** 总条数、记录过的天数（总览页顶部显示） */
-export function memoStats(userId: number, item?: string) {
+export function memoStats(userId: number, item?: string, categories?: MemoCategory[], mood?: Mood) {
   const row = db
     .select({
       count: sql<number>`count(*)`,
@@ -215,15 +229,40 @@ export function memoStats(userId: number, item?: string) {
       favorites: sql<number>`count(*) filter (where ${dailyMemos.favorite} = 1)`,
     })
     .from(dailyMemos)
-    .where(and(eq(dailyMemos.userId, userId), item ? mentioned(userId, item) : undefined))
+    .where(and(
+      eq(dailyMemos.userId, userId),
+      item ? mentioned(userId, item) : undefined,
+      categories?.length ? matchesCategory(categories) : undefined,
+      mood ? matchesMood(mood) : undefined,
+    ))
     .get();
   return row ?? { count: 0, days: 0, favorites: 0 };
+}
+
+export function categoryCounts(userId: number, item?: string) {
+  const groups = db.select({
+    categories: dailyMemos.categories,
+    count: sql<number>`count(*)`,
+    favorites: sql<number>`count(*) filter (where ${dailyMemos.favorite} = 1)`,
+  }).from(dailyMemos)
+    .where(and(eq(dailyMemos.userId, userId), item ? mentioned(userId, item) : undefined))
+    .groupBy(dailyMemos.categories).all();
+  const counts = new Map<MemoCategory, { category: MemoCategory; count: number; favorites: number }>();
+  for (const group of groups) {
+    for (const category of group.categories) {
+      const row = counts.get(category) ?? { category, count: 0, favorites: 0 };
+      row.count += group.count;
+      row.favorites += group.favorites;
+      counts.set(category, row);
+    }
+  }
+  return [...counts.values()];
 }
 
 /** 新建随手记：不传日期/时间就是“此刻” */
 export function createMemo(
   userId: number,
-  input: { content: string; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
+  input: { content: string; categories?: MemoCategory[]; moods?: Mood[]; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
 ): MemoEntry {
   return db.transaction((tx) => {
     const now = new Date();
@@ -232,6 +271,8 @@ export function createMemo(
       .values({
         userId,
         content: input.content,
+        categories: input.categories,
+        moods: input.categories?.includes("mood") ? input.moods : [],
         date: input.date ?? today(),
         minute: input.minute ?? minuteOf(now),
       })
@@ -243,7 +284,7 @@ export function createMemo(
   });
 }
 
-export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite">> & {
+export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite" | "categories" | "moods">> & {
   imageIds?: string[];
   mentions?: unknown;
 };
@@ -251,6 +292,7 @@ export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite
 export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEntry | undefined {
   return db.transaction((tx) => {
     const { imageIds, mentions, ...changes } = patch;
+    if (changes.categories && !changes.categories.includes("mood")) changes.moods = [];
     const row = tx
       .update(dailyMemos)
       .set({ ...changes, updatedAt: new Date() })

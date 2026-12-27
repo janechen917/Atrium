@@ -1,3 +1,4 @@
+import { isMood, parseCategories, validMoods } from "./memo-category";
 import { MentionError } from "@/core/data/mentions";
 // 「Daily」模块的接口：/api/m/daily/<资源>/...
 // 平台已经做好登录校验，ctx.user 就是当前用户。
@@ -58,16 +59,23 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
       if (!isDateString(date)) return bad("date 格式应为 YYYY-MM-DD");
       return Response.json(listDayTasks(user.id, date));
     }
-    case "memos":
+    case "memos": {
+      const categories = parseCategories(params.getAll("category"));
+      if (!categories) return bad("无效的分类");
+      const mood = params.get("mood") ?? undefined;
+      if (mood !== undefined && (!isMood(mood) || !categories.includes("mood"))) return bad("无效的心情");
       // ?q=关键词 搜索；?before=YYYY-MM-DD_分钟_id 加载更早的一页
       return Response.json(
         listMemos(user.id, {
+          categories,
+          mood,
           item: params.get("item") || undefined,
           q: params.get("q")?.trim() || undefined,
           before: parseCursor(params.get("before")),
           favorites: params.get("favorites") === "1",
         }),
       );
+    }
     case "calendar": {
       // GET /api/m/daily/calendar/<YYYY-MM> → 日历网格里每天的统计
       const month = slug[1];
@@ -97,6 +105,10 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
     }
     case "memos": {
       // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
+      const categories = parseCategories("categories" in body ? body.categories : "category" in body ? body.category : "daily");
+      if (!categories?.length) return bad("无效的分类");
+      const moods = body.moods === undefined ? [] : body.moods;
+      if (!validMoods(moods) || (moods.length && !categories.includes("mood"))) return bad("无效的心情");
       const content = text(body.content);
       const ids = imageIds(body.imageIds);
       if (body.date !== undefined && !isDateString(body.date)) return bad("date 格式应为 YYYY-MM-DD");
@@ -104,6 +116,8 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       return Response.json(
         createMemo(user.id, {
           content,
+          categories,
+          moods,
           mentions: body.mentions,
           imageIds: ids,
           date: body.date,
@@ -158,6 +172,16 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
     }
     case "memos": {
       const patch: MemoPatch = { imageIds: imageIds(body.imageIds) };
+      if ("categories" in body || "category" in body) {
+        const categories = parseCategories("categories" in body ? body.categories : body.category);
+        if (!categories?.length) return bad("无效的分类");
+        patch.categories = categories;
+      }
+      if ("moods" in body) {
+        if (!validMoods(body.moods) || (body.moods.length && !patch.categories?.includes("mood")))
+          return bad("无效的心情");
+        patch.moods = body.moods;
+      }
       if ("favorite" in body) {
         if (typeof body.favorite !== "boolean") return bad("收藏状态必须是布尔值");
         patch.favorite = body.favorite;

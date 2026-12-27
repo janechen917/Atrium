@@ -23,6 +23,7 @@ import { callApi } from "./api";
 import { LinkedText, TaskTitle } from "./task-title";
 import type { MemoEntry } from "../data";
 import { MemoMarkers } from "./memo-marker";
+import { MemoBadges } from "./memo-categories";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 import { QuickAdd } from "./quick-add";
@@ -393,6 +394,7 @@ function WeekMoment({ memo }: { memo: MemoEntry }) {
     <li className="flex items-start gap-3 py-2 text-sm">
       <time className="mt-0.5 text-xs tabular-nums text-muted">{formatMinutes(memo.minute)}</time>
       <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap gap-1"><MemoBadges memo={memo} /></div>
         {memo.content && (
           <p className={cn("wrap-anywhere whitespace-pre-wrap", expandable && !expanded && "line-clamp-3")}>
             <LinkedText text={memo.content} mentions={memo.mentions} />

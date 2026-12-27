@@ -1,6 +1,7 @@
 // 「Daily」模块的数据表。修改后运行 npm run db:push。
+import type { MemoCategory, Mood } from "./memo-category";
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { customType, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { users } from "../../core/db/schema"; // drizzle-kit 不认识 @/ 别名，用相对路径
 
 const userId = () =>
@@ -42,11 +43,20 @@ export const dailyTimeEntries = sqliteTable("daily_time_entries", {
   endedAt: timestamp("ended_at"),
 });
 
+// 兼容原有单分类文本和默认值，多分类存为 JSON 数组。
+const memoCategoryList = customType<{ data: MemoCategory[]; driverData: string }>({
+  dataType: () => "text",
+  fromDriver: (raw) => raw.startsWith("[") ? JSON.parse(raw) : [raw],
+  toDriver: (values) => JSON.stringify([...new Set(values)]),
+});
+
 /** 随手记 */
 export const dailyMemos = sqliteTable("daily_memos", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   content: text("content").notNull(),
+  categories: memoCategoryList("category").notNull().default(sql`'daily'`),
+  moods: text("moods", { mode: "json" }).$type<Mood[]>().notNull().default(sql`'[]'`),
   // Drizzle Kit 会把布尔 false 误判为没有默认值，旧库加列需显式使用 SQL 默认值。
   favorite: integer("favorite", { mode: "boolean" })
     .notNull()

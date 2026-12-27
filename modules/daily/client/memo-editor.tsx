@@ -1,6 +1,8 @@
 "use client";
 // 随手记的输入区：时间 + 多行文本。⌘/Ctrl + Enter 保存，Esc 取消。
 
+import { CategoryPicker } from "./memo-categories";
+import type { MemoCategory, Mood } from "../memo-category";
 import type { Mention } from "@/core/data/mentions";
 import { useMentionInput } from "./mentions";
 import { CornerDownLeft } from "lucide-react";
@@ -11,9 +13,13 @@ import { formatMinutes, parseTime } from "../date";
 import { PhotoTray, PickPhotos, upload, checkFiles, localPhoto, type Photo } from "./photo-picker";
 import { MAX_IMAGES, type MemoImage } from "../image-model";
 
-export type MemoDraft = { content: string; minute: number; mentions: Mention[]; imageIds?: string[] };
+export type MemoDraft = { moods: Mood[]; categories: MemoCategory[]; content: string; minute: number; mentions: Mention[]; imageIds?: string[] };
 
 export function MemoEditor({
+  categories,
+  onCategoriesChange,
+  moods,
+  onMoodsChange,
   content,
   mentions,
   onContentChange,
@@ -30,6 +36,10 @@ export function MemoEditor({
   files = [],
   className,
 }: {
+  categories: MemoCategory[];
+  moods: Mood[];
+  onMoodsChange: (value: Mood[]) => void;
+  onCategoriesChange: (v: MemoCategory[]) => void;
   content: string;
   mentions: Mention[];
   onContentChange: (v: string, mentions: Mention[]) => void;
@@ -103,6 +113,8 @@ export function MemoEditor({
       setStatus("保存中…");
       const trim = content.length - content.trimStart().length;
       await onSubmit({
+        moods,
+        categories: categories.length ? categories : ["daily"],
         content: content.trim(),
         minute,
         imageIds: ids,
@@ -163,6 +175,7 @@ export function MemoEditor({
           }}
           className="min-w-0 rounded-lg bg-surface-2 px-2 py-1.5 text-base [color-scheme:light_dark] sm:py-0.5 sm:text-xs text-foreground tabular-nums outline-none focus:ring-2 focus:ring-primary/25"
         />
+        <CategoryPicker selectedMoods={moods} changeMoods={onMoodsChange} value={categories} change={onCategoriesChange} disabled={busy} />
       </div>
       <textarea
         ref={area}

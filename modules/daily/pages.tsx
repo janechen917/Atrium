@@ -14,6 +14,7 @@ import { WeekView } from "./views/week";
 import { DayView } from "./views/day";
 import { PhotoWall } from "./client/photo-wall";
 import { photoArchive } from "./images";
+import { isMood, parseCategories } from "./memo-category";
 import { MemosView } from "./views/memos";
 
 // 不显示模块标题和标签页：日历的吸顶“YYYY年M月”就是标题；Moments 的入口在侧边栏和首页
@@ -51,8 +52,12 @@ export async function Page({ slug, user, searchParams }: ModulePageContext) {
           notFound();
         return <PhotoWall {...photoArchive(user.id, month, page)} month={month} page={page} />;
       }
-      const item = (await searchParams).item;
-      return <MemosView userId={user.id} item={typeof item === "string" ? item : undefined} />;
+      const { item, category, mood } = await searchParams;
+      // 兼容旧的多选链接，保留最后一次选择。
+      const categories = parseCategories(Array.isArray(category) ? category.slice(-1) : category ?? []);
+      if (!categories) notFound();
+      if (mood !== undefined && (!isMood(mood) || !categories.includes("mood"))) notFound();
+      return <MemosView mood={mood} categories={categories} userId={user.id} item={typeof item === "string" ? item : undefined} />;
     default:
       notFound();
   }

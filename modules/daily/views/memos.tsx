@@ -6,13 +6,14 @@ import Link from "next/link";
 import { Images } from "lucide-react";
 import { PageHeader } from "@/core/ui";
 import { MemoJournal } from "../client/memos";
-import { listMemos, MEMO_PAGE_SIZE, memoStats } from "../data";
+import type { MemoCategory, Mood } from "../memo-category";
+import { categoryCounts, listMemos, MEMO_PAGE_SIZE, memoStats } from "../data";
 
-export function MemosView({ userId, item }: { userId: number; item?: string }) {
+export function MemosView({ userId, item, categories, mood }: { mood?: Mood; userId: number; item?: string; categories: MemoCategory[] }) {
   const title = item && itemTitle(db.$client, userId, item);
   if (item && !title) notFound();
-  const initial = listMemos(userId, { item });
-  const stats = memoStats(userId, item);
+  const initial = listMemos(userId, { item, categories, mood });
+  const stats = memoStats(userId, item, categories, mood);
   const favorites = initial.filter((m) => m.favorite);
   return (
     <>
@@ -43,9 +44,12 @@ export function MemosView({ userId, item }: { userId: number; item?: string }) {
       <MemoJournal
         key={item || "all"}
         item={item}
+        categories={categories}
+        mood={mood}
+        counts={categoryCounts(userId, item)}
         initial={initial}
         initialFavorites={
-          favorites.length === stats.favorites ? favorites : listMemos(userId, { favorites: true, item })
+          favorites.length === stats.favorites ? favorites : listMemos(userId, { favorites: true, item, categories, mood })
         }
         pageSize={MEMO_PAGE_SIZE}
         stats={stats}

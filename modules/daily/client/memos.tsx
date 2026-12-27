@@ -12,6 +12,8 @@ import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
 import type { Mention } from "@/core/data/mentions";
 import type { MemoEntry } from "../data";
+import { MemoBadges, CategoryFilters, type CategoryCount } from "./memo-categories";
+import type { MemoCategory, Mood } from "../memo-category";
 import { MemoGallery } from "./memo-gallery";
 import { PickPhotos, checkFiles } from "./photo-picker";
 import { callApi } from "./api";
@@ -44,7 +46,7 @@ function groupByMonth(list: MemoEntry[]): MonthGroup[] {
 }
 
 // 两条时间线分别保存翻页位置，切换收藏筛选时不丢失已加载的内容。
-function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean, item?: string) {
+function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean, item: string | undefined, categories: MemoCategory[], mood?: Mood) {
   const [loaded, setLoaded] = useState<MemoEntry[]>([]);
   const [hasMore, setHasMore] = useState<boolean>();
   const [loading, setLoading] = useState(false);
@@ -61,6 +63,8 @@ function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean,
     try {
       const params = new URLSearchParams({ before: `${last.date}_${last.minute}_${last.id}` });
       if (item) params.set("item", item);
+      for (const key of categories) params.append("category", key);
+      if (mood) params.set("mood", mood);
       if (favorites) params.set("favorites", "1");
       const page = await callApi<MemoEntry[]>(`/memos?${params}`);
       setLoaded([...timeline, ...page]);
@@ -75,29 +79,91 @@ function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean,
   return { timeline, failed, hasMore: hasMore ?? initial.length >= pageSize, loading, loadMore };
 }
 
-export function MemoJournal({
-  initial,
-  initialFavorites,
-  item,
-  pageSize,
-  stats,
-}: {
+type FeedProps = {
   initial: MemoEntry[];
   initialFavorites: MemoEntry[];
   item?: string;
+  categories: MemoCategory[];
+  mood?: Mood;
   pageSize: number;
+};
+
+export function MemoJournal({ counts, stats, ...feed }: FeedProps & {
+  counts: CategoryCount[];
   stats: { count: number; days: number; favorites: number };
 }) {
   const [favorites, setFavorites] = useState(false);
-  const all = useMemoFeed(initial, pageSize, false, item);
-  const starred = useMemoFeed(initialFavorites, pageSize, true, item);
+  const [query, setQuery] = useState("");
+  const { categories, item } = feed;
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+        {!item && <Composer />}
+        <div className="relative sm:w-56">
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setQuery("");
+              }
+            }}
+            placeholder="搜索 Moments"
+            className="h-12 w-full rounded-2xl border border-border/70 bg-surface pr-9 pl-10 text-base sm:text-sm shadow-card outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label="清除搜索"
+              onClick={() => setQuery("")}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="筛选 Moments" className="flex gap-1 rounded-2xl bg-surface-2 p-1">
+          {[false, true].map((onlyStars) => (
+            <button
+              key={String(onlyStars)}
+              type="button"
+              aria-pressed={favorites === onlyStars}
+              onClick={() => {
+                if (favorites === onlyStars) return;
+                setFavorites(onlyStars);
+              }}
+              className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-card"
+            >
+              {onlyStars && <Star className={cn("size-4", favorites && "fill-amber-400 text-amber-500")} />}
+              {onlyStars ? "收藏" : "全部"}
+              <span className="text-xs text-muted tabular-nums">
+                {onlyStars ? stats.favorites : stats.count}
+              </span>
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-muted">{stats.days > 0 && `记录了 ${stats.days} 天`}</span>
+      </div>
+      <CategoryFilters mood={feed.mood} category={categories[0]} item={item} counts={counts} favorites={favorites} />
+      <MemoFeed key={categories.join(",") + ":" + (feed.mood ?? "")} {...feed} favorites={favorites} q={query.trim()} />
+    </div>
+  );
+}
+
+function MemoFeed({ initial, initialFavorites, item, categories, mood, pageSize, favorites, q }:
+  FeedProps & { favorites: boolean; q: string }) {
+  const all = useMemoFeed(initial, pageSize, false, item, categories, mood);
+  const starred = useMemoFeed(initialFavorites, pageSize, true, item, categories, mood);
   const { timeline, loading, loadMore, hasMore, failed } = favorites ? starred : all;
   const [patched, setPatched] = useState<Map<number, MemoEntry>>(new Map());
   const [deleted, setDeleted] = useState<Set<number>>(new Set());
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<MemoEntry[] | null>(null);
+  const [search, setSearch] = useState<{ q: string; favorites: boolean; rows: MemoEntry[] }>();
+  const results = q && search?.q === q && search.favorites === favorites ? search.rows : null;
   const sentinel = useRef<HTMLDivElement>(null);
-  const q = query.trim();
   // 已加载的收藏可能跨好几页。刚收藏的旧记录也要补进对应位置，不能改变下一页的游标。
   const visible = new Map((results ?? timeline).map((m) => [m.id, m]));
   if (favorites && !results) {
@@ -111,6 +177,8 @@ export function MemoJournal({
     .filter(
       (m) =>
         (!item || m.mentions.some((x) => x.itemId === item)) &&
+        (!categories.length || m.categories.some((key) => categories.includes(key))) &&
+        (!mood || m.moods.includes(mood)) &&
         !deleted.has(m.id) &&
         (!favorites || m.favorite),
     )
@@ -136,16 +204,18 @@ export function MemoJournal({
       try {
         const params = new URLSearchParams({ q });
         if (item) params.set("item", item);
+        for (const key of categories) params.append("category", key);
+        if (mood) params.set("mood", mood);
         if (favorites) params.set("favorites", "1");
         const list = await callApi<MemoEntry[]>(`/memos?${params}`);
-        if (!stale) setResults(list);
+        if (!stale) setSearch({ q, favorites, rows: list });
       } catch {}
     }, 300);
     return () => {
       stale = true;
       clearTimeout(t);
     };
-  }, [q, favorites, patched, item]);
+  }, [q, favorites, patched, item, categories, mood]);
 
   const actions: ItemActions = {
     saved: (m) => setPatched((prev) => new Map(prev).set(m.id, m)),
@@ -153,66 +223,7 @@ export function MemoJournal({
   };
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        {!item && <Composer />}
-        <div className="relative sm:w-56">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted" />
-          <input
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              if (!e.target.value.trim()) setResults(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setQuery("");
-                setResults(null);
-              }
-            }}
-            placeholder="搜索 Moments"
-            className="h-12 w-full rounded-2xl border border-border/70 bg-surface pr-9 pl-10 text-base sm:text-sm shadow-card outline-none transition placeholder:text-muted/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="清除搜索"
-              onClick={() => {
-                setQuery("");
-                setResults(null);
-              }}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="筛选 Moments" className="flex gap-1 rounded-2xl bg-surface-2 p-1">
-          {[false, true].map((onlyStars) => (
-            <button
-              key={String(onlyStars)}
-              type="button"
-              aria-pressed={favorites === onlyStars}
-              onClick={() => {
-                if (favorites === onlyStars) return;
-                setResults(null);
-                setFavorites(onlyStars);
-              }}
-              className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-muted transition-colors hover:text-foreground aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-card"
-            >
-              {onlyStars && <Star className={cn("size-4", favorites && "fill-amber-400 text-amber-500")} />}
-              {onlyStars ? "收藏" : "全部"}
-              <span className="text-xs text-muted tabular-nums">
-                {onlyStars ? stats.favorites : stats.count}
-              </span>
-            </button>
-          ))}
-        </div>
-        <span className="text-xs text-muted">{stats.days > 0 && `记录了 ${stats.days} 天`}</span>
-      </div>
+    <>
       {results && (
         <p role="status" className="mt-3 px-1 text-xs wrap-anywhere text-muted">
           找到 {shown.length} 条包含「{q}」的{favorites ? "收藏" : "记录"}
@@ -221,14 +232,14 @@ export function MemoJournal({
       )}
 
       {months.length === 0 ? (
-        <Empty searching={!!results} favorites={favorites} />
+        <Empty searching={!!results} favorites={favorites} filtered={categories.length > 0} />
       ) : (
         <div className="relative">
           {/* 贯穿的时间轴 */}
           <div className="pointer-events-none absolute top-2 bottom-0 left-2 sm:left-[4.25rem] w-px bg-gradient-to-b from-border via-border to-transparent" />
           {months.map((g) => (
             <section key={g.month}>
-              <h2 className="sticky top-0 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-background/80 px-2 pt-4 pb-2 backdrop-blur-md">
+              <h2 className="sticky top-0 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-background/80 px-2 pt-1 pb-2 backdrop-blur-md">
                 <span className="text-base font-semibold tracking-tight">
                   {Number(g.month.slice(0, 4))} 年 {Number(g.month.slice(5))} 月
                 </span>
@@ -240,7 +251,7 @@ export function MemoJournal({
                 const gap = prev ? daysBetween(prev, d.date) : 0;
                 return (
                   <Fragment key={d.date}>
-                    {!favorites && !q && gap > 2 && (
+                    {!favorites && !categories.length && !item && !q && gap > 2 && (
                       <div className="flex items-center py-1">
                         <span className="w-2 sm:w-[4.25rem]" />
                         <span className="-ml-[3px] flex h-6 flex-col justify-between">
@@ -274,7 +285,7 @@ export function MemoJournal({
       {!q && !hasMore && shown.length > 0 && (
         <p className="py-8 text-center text-xs text-muted/70">— 已经到最早的一条了 —</p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -333,6 +344,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<MemoDraft>({
+    moods: memo.moods,
+    categories: memo.categories,
     content: memo.content,
     minute: memo.minute,
     mentions: memo.mentions,
@@ -399,6 +412,10 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
           <MemoEditor
             images={memo.images}
             autoFocus={!!memo.content}
+            moods={draft.moods}
+            onMoodsChange={(moods) => setDraft((d) => ({ ...d, moods }))}
+            categories={draft.categories}
+            onCategoriesChange={(categories) => setDraft((d) => ({ ...d, categories }))}
             content={draft.content}
             mentions={draft.mentions}
             onContentChange={(content, mentions) => setDraft((d) => ({ ...d, content, mentions }))}
@@ -410,18 +427,21 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
           />
         ) : (
           <>
-            <div className="-mt-3 -mr-2 mb-0.5 flex items-center justify-between sm:absolute sm:top-2 sm:right-2 sm:m-0">
-              <time className="text-xs font-medium text-muted tabular-nums sm:hidden">
-                {formatMinutes(memo.minute)}
-              </time>
-              <div className="flex items-center text-muted">
+            <div className="-mt-3 -mr-2 mb-0.5 flex items-start justify-between gap-1 sm:-mt-2">
+              <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-1.5">
+                <MemoBadges memo={memo} />
+                <time className="text-xs font-medium text-muted tabular-nums sm:hidden">
+                  {formatMinutes(memo.minute)}
+                </time>
+              </div>
+              <div className="flex shrink-0 items-center text-muted">
                 <button
                   type="button"
                   title="编辑"
                   aria-label="编辑"
                   disabled={saving}
                   onClick={() => {
-                    setDraft({ content: memo.content, minute: memo.minute, mentions: memo.mentions });
+                    setDraft({ moods: memo.moods, categories: memo.categories, content: memo.content, minute: memo.minute, mentions: memo.mentions });
                     setEditing(true);
                   }}
                   className={cn(secondaryAction, "hover:text-foreground")}
@@ -459,13 +479,11 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
               </div>
             </div>
             {memo.content && (
-              <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:pr-28 sm:text-base sm:leading-[1.8]">
+              <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:text-base sm:leading-[1.8]">
                 <LinkedContent memo={memo} query={query} />
               </p>
             )}
-            <div className={cn(!memo.content && "sm:pt-6")}>
-              <MemoGallery images={memo.images} />
-            </div>
+            <MemoGallery images={memo.images} />
           </>
         )}
       </div>
@@ -497,6 +515,8 @@ function Highlight({ text, query }: { text: string; query: string }): ReactNode 
 function Composer() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [moods, setMoods] = useState<Mood[]>([]);
+  const [categories, setCategories] = useState<MemoCategory[]>([]);
   const [content, setContent] = useState("");
   const [mentions, setMentions] = useState<Mention[]>([]);
   const [minute, setMinute] = useState(0);
@@ -564,6 +584,8 @@ function Composer() {
 
   async function save(d: MemoDraft) {
     await callApi("/memos", "POST", d);
+    setMoods([]);
+    setCategories([]);
     setContent("");
     setMentions([]);
     setFiles([]);
@@ -589,6 +611,10 @@ function Composer() {
           <div className={cn("h-1", MEMO_GRADIENT)} />
           <div className="p-4">
             <MemoEditor
+              moods={moods}
+              onMoodsChange={setMoods}
+              categories={categories}
+              onCategoriesChange={setCategories}
               files={files}
               autoFocus={!files.length}
               content={content}
@@ -645,7 +671,7 @@ function Composer() {
   );
 }
 
-function Empty({ searching, favorites }: { searching: boolean; favorites: boolean }) {
+function Empty({ searching, favorites, filtered }: { searching: boolean; favorites: boolean; filtered: boolean }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center mt-5">
       <span
@@ -663,11 +689,13 @@ function Empty({ searching, favorites }: { searching: boolean; favorites: boolea
         )}
       </span>
       <p className="text-sm font-medium">
-        {searching ? "没有找到匹配的记录" : favorites ? "还没有收藏" : "还没有 Moments"}
+        {searching ? "没有找到匹配的记录" : favorites ? "还没有收藏" : filtered ? "这个分类还没有记录" : "还没有 Moments"}
       </p>
       <p className="mt-1 text-xs text-muted">
         {searching
           ? "换个关键词试试"
+          : filtered
+          ? "点击已选分类可以取消筛选"
           : favorites
           ? "点记录上的星标，把喜欢的瞬间留在这里"
           : "点上面的输入框，写下第一个想法"}

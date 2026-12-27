@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import Database from "better-sqlite3";
 
-test("收藏升级保留旧记录，可重复执行，收藏与搜索按用户隔离", async (t) => {
+test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索按用户隔离", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "atrium-memos-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   process.env.DATABASE_PATH = join(dir, "test.db");
@@ -27,12 +27,20 @@ test("收藏升级保留旧记录，可重复执行，收藏与搜索按用户�
   assert.equal(readdirSync(dir).filter((file) => file.endsWith(".db")).length, 2);
   assert.equal(old.prepare("SELECT id FROM finance_reconciliations").pluck().get(), 1);
   old.close();
+  const addCategories = () => execFileSync(process.execPath, [
+    "--import", "tsx", "scripts/migrate-memo-categories.ts",
+  ]);
+  addCategories();
+  addCategories();
+  assert.equal(readdirSync(dir).filter((file) => file.includes("before-memo-categories")).length, 1);
 
   const { api } = await import("./api");
-  const { listMemos, listMemosInRange, createMemo, updateMemo, memoStats, deleteMemo } = await import("./data");
+  const { categoryCounts, listMemos, listMemosInRange, createMemo, updateMemo, memoStats, deleteMemo } = await import("./data");
   const first = listMemos(1)[0];
   assert.equal(first.content, "旧记录");
   assert.equal(first.favorite, false);
+  assert.deepEqual(first.categories, ["daily"]);
+  assert.deepEqual(first.moods, []);
   const context = { user: { id: 1, username: "甲" }, slug: ["memos"] };
   const url = "http://localhost/api/m/daily/memos";
   const patch = (id: number, favorite: unknown) =>
@@ -63,6 +71,51 @@ test("收藏升级保留旧记录，可重复执行，收藏与搜索按用户�
     (await page.json()).map((m: { id: number }) => m.id),
     [first.id],
   );
+  const change = (category: unknown, method: "POST" | "PATCH") =>
+    api![method]!(new Request(url, { method, body: JSON.stringify({ ...data, category }) }),
+      { ...context, slug: method === "POST" ? ["memos"] : ["memos", String(second.id)] });
+  assert.equal((await change(["quote", "invalid"], "POST")).status, 400);
+  assert.equal((await change("invalid", "PATCH")).status, 400);
+  assert.equal((await api!.GET!(new Request(url + "?category=invalid"), context)).status, 400);
+  assert.equal((await change("quote", "PATCH")).status, 200);
+  const quote = await (await change("quote", "POST")).json();
+  assert.deepEqual(quote.categories, ["quote"]);
+  updateMemo(2, other.id, { categories: ["quote"] });
+  const filtered = await api!.GET!(new Request(url + "?category=quote&favorites=1&q=记录"), context);
+  assert.deepEqual((await filtered.json()).map((m: { id: number }) => m.id), [second.id]);
+  assert.deepEqual(categoryCounts(1).find((x) => x.category === "quote"), { category: "quote", count: 2, favorites: 1 });
+  const older = await api!.GET!(new Request(url + "?category=quote&before=" + before), context);
+  assert.deepEqual(await older.json(), []);
+  assert.equal(listMemos(1, { categories: ["daily"] }).length, 2);
+  const multi = await api!.PATCH!(new Request(url, {
+    method: "PATCH", body: JSON.stringify({ categories: ["quote", "food", "food"] }),
+  }), { ...context, slug: ["memos", String(second.id)] });
+  assert.deepEqual((await multi.json()).categories, ["quote", "food"]);
+  const either = await api!.GET!(new Request(url + "?category=quote&category=food"), context);
+  assert.deepEqual((await either.json()).map((m: { id: number }) => m.id), [quote.id, second.id]);
+  assert.deepEqual(memoStats(1, undefined, ["quote", "food"]), { count: 2, days: 1, favorites: 1 });
+  assert.deepEqual(categoryCounts(1).find((x) => x.category === "food"), { category: "food", count: 1, favorites: 1 });
+  assert.equal(listMemos(1, { categories: ["food"], favorites: true, q: "记录" }).length, 1);
+  assert.equal(listMemos(1, { categories: ["daily"] }).some((m) => m.id === first.id), true);
+  const setMood = (moods: string[], categories = ["mood", "food"]) =>
+    api!.PATCH!(new Request(url, { method: "PATCH", body: JSON.stringify({ categories, moods }) }),
+      { ...context, slug: ["memos", String(second.id)] });
+  assert.equal((await setMood(["happy", "calm", "tired", "loved"])).status, 400);
+  assert.equal((await setMood(["happy", "happy"])).status, 400);
+  assert.equal((await setMood(["unknown"])).status, 400);
+  assert.equal((await setMood(["happy"], ["daily"])).status, 400);
+  assert.equal((await setMood(["happy", "calm", "tired"])).status, 200);
+  assert.deepEqual(listMemosInRange(1, first.date, first.date).find((m) => m.id === second.id)?.moods,
+    ["happy", "calm", "tired"]);
+  const result = await api!.GET!(new Request(url + "?category=mood&mood=happy&favorites=1&q=记录"), context);
+  assert.deepEqual((await result.json()).map((m: { id: number }) => m.id), [second.id]);
+  assert.equal(memoStats(1, undefined, ["mood"], "sad").count, 0);
+  assert.equal(memoStats(1, undefined, ["mood"], "calm").count, 1);
+  assert.equal(memoStats(2, undefined, ["mood"], "calm").count, 0);
+  assert.deepEqual(updateMemo(1, second.id, { categories: ["food"] })?.moods, []);
+  assert.equal((await setMood([])).status, 200);
+  assert.equal(memoStats(1, undefined, ["mood"]).count, 1);
+  assert.equal(memoStats(1, undefined, ["mood"], "happy").count, 0);
   await patch(first.id, false);
   assert.equal(listMemos(1, { favorites: true, q: "旧" }).length, 0);
   deleteMemo(1, second.id);

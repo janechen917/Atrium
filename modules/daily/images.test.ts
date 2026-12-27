@@ -20,6 +20,8 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
     CREATE TABLE daily_memos(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,content TEXT NOT NULL,
       favorite INTEGER NOT NULL DEFAULT 0,date TEXT NOT NULL,minute INTEGER,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
     INSERT INTO daily_memos VALUES(1,1,'旧文字',1,'2026-01-01',8,1,1);
+    ALTER TABLE daily_memos ADD COLUMN category TEXT NOT NULL DEFAULT 'daily';
+    ALTER TABLE daily_memos ADD COLUMN moods TEXT NOT NULL DEFAULT '[]';
     CREATE TABLE legacy(value INTEGER); INSERT INTO legacy VALUES(77);
   `);
   old.close();
