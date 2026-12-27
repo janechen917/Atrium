@@ -5,6 +5,7 @@ import type { PlatformModule } from "@/core/module-types";
 // @modules:imports
 import daily from "@/modules/daily";
 import finance from "@/modules/finance";
+import notes from "@/modules/notes";
 import library from "@/modules/library";
 
 export const modules: PlatformModule[] = [
@@ -12,6 +13,7 @@ export const modules: PlatformModule[] = [
   daily,
   finance,
   library,
+  notes,
 ];
 
 const ids = new Set<string>();

@@ -1,3 +1,4 @@
+import { NotesError } from "../notes/data";
 import { isMood, parseCategories, validMoods } from "./memo-category";
 import { MentionError } from "@/core/data/mentions";
 // 「Daily」模块的接口：/api/m/daily/<资源>/...
@@ -115,6 +116,7 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
       if (body.minute !== undefined && !isMinute(body.minute)) return bad("minute 应为 0~1439 的整数");
       return Response.json(
         createMemo(user.id, {
+          title: body.title, folderId: body.folderId,
           content,
           categories,
           moods,
@@ -171,7 +173,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       return task ? Response.json(task) : notFound();
     }
     case "memos": {
-      const patch: MemoPatch = { imageIds: imageIds(body.imageIds) };
+      const patch: MemoPatch = { title: body.title, folderId: body.folderId, imageIds: imageIds(body.imageIds) };
       if ("categories" in body || "category" in body) {
         const categories = parseCategories("categories" in body ? body.categories : body.category);
         if (!categories) return bad("无效的分类");
@@ -230,7 +232,7 @@ function handle(handler: ModuleApiHandler): ModuleApiHandler {
       if (ctx.slug[0] === "memo-images") return await imageApi(req, ctx.user.id, ctx.slug);
       return await handler(req, ctx);
     } catch (error) {
-      if (error instanceof MentionError) return bad(error.message);
+      if (error instanceof NotesError || error instanceof MentionError) return bad(error.message);
       if (error instanceof ImageError) return Response.json({ error: error.message }, { status: error.status });
       if (ctx.slug[0] === "memo-images") {
         const code = (error as NodeJS.ErrnoException).code;

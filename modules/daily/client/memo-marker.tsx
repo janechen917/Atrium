@@ -9,7 +9,7 @@ import { cn } from "@/core/ui";
 import { formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
 import { MemoMarkdown } from "./memo-markdown";
-import { MemoBadges } from "./memo-categories";
+import { MemoBadges } from "./memo-badges";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 
@@ -222,6 +222,7 @@ function MemoPopover({
               <time className="text-xs font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</time>
               <MemoBadges memo={m} />
             </div>
+            {m.title && <strong className="mb-1 block wrap-anywhere">{m.title}</strong>}
             {m.content && (
               <MemoMarkdown content={m.content} mentions={m.mentions} passive={!pinned}
                 className={cn("text-sm leading-relaxed", !pinned && "max-h-24 overflow-hidden")} />

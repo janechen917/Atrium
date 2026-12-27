@@ -1,3 +1,5 @@
+import { archiveFields, directories } from "../notes/data";
+import { pathName } from "../notes/model";
 import { hasMentions, saveMentions, withMentions, withTaskMentions, type Mention } from "@/core/data/mentions";
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
@@ -120,7 +122,7 @@ export const MEMO_PAGE_SIZE = 30;
 const MEMO_SEARCH_LIMIT = 100;
 
 /** 读出来的随手记一定带时间点（minute 不为空） */
-export type MemoEntry = Omit<Memo, "minute"> & { minute: number; images: MemoImage[]; mentions: Mention[] };
+export type MemoEntry = Omit<Memo, "minute"> & { minute: number; folderPath: string; images: MemoImage[]; mentions: Mention[] };
 
 /** 时间线翻页的位置：上一页最后一条的 日期 + 分钟 + id */
 export type MemoCursor = { date: string; minute: number; id: number };
@@ -139,7 +141,10 @@ function backfillMemoMinutes(userId: number) {
 }
 
 function entries(uid: number, rows: ReturnType<typeof toEntry>[]) {
-  return withMentions(db.$client, uid, withImages(uid, rows));
+  const folders = rows.some(row => row.folderId) ? directories(uid) : [];
+  return withMentions(db.$client, uid, withImages(uid, rows)).map(row => ({
+    ...row, folderPath: pathName(folders, row.folderId),
+  }));
 }
 function mentioned(uid: number, item: string) {
   return hasMentions(db.$client)
@@ -160,10 +165,11 @@ function matchesMood(mood: Mood) {
 /** 时间线：按记录时间倒序；before 是上一页最后一条的位置；q 为关键词搜索 */
 export function listMemos(
   userId: number,
-  opts: { q?: string; before?: MemoCursor; limit?: number; favorites?: boolean; categories?: MemoCategory[]; mood?: Mood; item?: string } = {},
+  opts: { id?: number; q?: string; before?: MemoCursor; limit?: number; favorites?: boolean; categories?: MemoCategory[]; mood?: Mood; item?: string } = {},
 ): MemoEntry[] {
   backfillMemoMinutes(userId);
   const conds = [eq(dailyMemos.userId, userId)];
+  if (opts.id !== undefined) conds.push(eq(dailyMemos.id, opts.id));
   if (opts.categories?.length) conds.push(matchesCategory(opts.categories));
   if (opts.mood) conds.push(matchesMood(opts.mood));
   if (opts.favorites) conds.push(eq(dailyMemos.favorite, true));
@@ -180,7 +186,7 @@ export function listMemos(
   }
   if (opts.q) {
     const escaped = opts.q.replace(/[\\%_]/g, (c) => `\\${c}`);
-    const original = sql`${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\'`;
+    const original = sql`(${dailyMemos.title} LIKE ${`%${escaped}%`} ESCAPE '\\' OR ${dailyMemos.content} LIKE ${`%${escaped}%`} ESCAPE '\\')`;
     conds.push(
       hasMentions(db.$client)
         ? or(
@@ -262,7 +268,7 @@ export function categoryCounts(userId: number, item?: string) {
 /** 新建随手记：不传日期/时间就是“此刻” */
 export function createMemo(
   userId: number,
-  input: { content: string; categories?: MemoCategory[]; moods?: Mood[]; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
+  input: { title?: unknown; folderId?: unknown; content: string; categories?: MemoCategory[]; moods?: Mood[]; date?: string; minute?: number; imageIds?: string[]; mentions?: unknown },
 ): MemoEntry {
   return db.transaction((tx) => {
     const now = new Date();
@@ -270,6 +276,7 @@ export function createMemo(
       .insert(dailyMemos)
       .values({
         userId,
+        ...archiveFields(userId, input),
         content: input.content,
         categories: input.categories ?? [],
         moods: input.categories?.includes("mood") ? input.moods : [],
@@ -285,13 +292,21 @@ export function createMemo(
 }
 
 export type MemoPatch = Partial<Pick<MemoEntry, "content" | "minute" | "favorite" | "categories" | "moods">> & {
+  title?: unknown;
+  folderId?: unknown;
   imageIds?: string[];
   mentions?: unknown;
 };
 
 export function updateMemo(userId: number, id: number, patch: MemoPatch): MemoEntry | undefined {
   return db.transaction((tx) => {
-    const { imageIds, mentions, ...changes } = patch;
+    const { imageIds, mentions, title, folderId, ...changes } = patch;
+    const where = and(eq(dailyMemos.userId, userId), eq(dailyMemos.id, id));
+    if (title !== undefined || folderId !== undefined) {
+      const previous = tx.select().from(dailyMemos).where(where).get();
+      if (!previous) return;
+      Object.assign(changes, archiveFields(userId, { title, folderId }, previous));
+    }
     if (changes.categories && !changes.categories.includes("mood")) changes.moods = [];
     const row = tx
       .update(dailyMemos)

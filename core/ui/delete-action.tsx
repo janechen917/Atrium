@@ -7,6 +7,7 @@ import { Button } from "@/core/ui";
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type"> & {
   heading: string;
+  confirmLabel?: string;
   subject: string;
   description?: string;
   onDelete: () => Promise<unknown>;
@@ -15,6 +16,7 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type"> &
 // 确认框放在编辑表单和拖拽列表之外。showModal 负责焦点限制和底层页面的交互隔离。
 export function DeleteAction({
   heading,
+  confirmLabel = "确认删除",
   subject,
   description = "删除后无法恢复。",
   onDelete,
@@ -110,7 +112,7 @@ export function DeleteAction({
               </Button>
               <Button variant="danger" className="min-h-11 shadow-sm shadow-danger/20" disabled={busy} onClick={confirmDelete}>
                 {busy && <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden />}
-                {busy ? "删除中…" : "确认删除"}
+                {busy ? "处理中…" : confirmLabel}
               </Button>
             </div>
           </div>

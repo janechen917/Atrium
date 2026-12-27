@@ -52,12 +52,13 @@ export async function Page({ slug, user, searchParams }: ModulePageContext) {
           notFound();
         return <PhotoWall {...photoArchive(user.id, month, page)} month={month} page={page} />;
       }
-      const { item, category, mood } = await searchParams;
+      const { item, category, mood, moment } = await searchParams;
       // 兼容旧的多选链接，保留最后一次选择。
       const categories = parseCategories(Array.isArray(category) ? category.slice(-1) : category ?? []);
       if (!categories) notFound();
       if (mood !== undefined && (!isMood(mood) || !categories.includes("mood"))) notFound();
-      return <MemosView mood={mood} categories={categories} userId={user.id} item={typeof item === "string" ? item : undefined} />;
+      const target = typeof moment === "string" && !item && !categories.length ? Number(moment) : 0;
+      return <MemosView moment={Number.isSafeInteger(target) && target > 0 ? target : undefined} mood={mood} categories={categories} userId={user.id} item={typeof item === "string" ? item : undefined} />;
     default:
       notFound();
   }

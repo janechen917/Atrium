@@ -198,7 +198,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     const { createMemo, updateMemo, deleteMemo, listMemos, memoStats } = await import("../daily/data");
     const { moveMentions } = await import("../daily/client/mentions");
     sql.exec(`CREATE TABLE daily_memos(id INTEGER PRIMARY KEY,user_id INTEGER NOT NULL,content TEXT NOT NULL,
-  date TEXT NOT NULL,minute INTEGER,favorite INTEGER DEFAULT 0,category TEXT NOT NULL DEFAULT 'daily',moods TEXT NOT NULL DEFAULT '[]',created_at INTEGER,updated_at INTEGER);
+  date TEXT NOT NULL,minute INTEGER,title TEXT,folder_id INTEGER,sort_order INTEGER DEFAULT 0,favorite INTEGER DEFAULT 0,category TEXT NOT NULL DEFAULT 'daily',moods TEXT NOT NULL DEFAULT '[]',created_at INTEGER,updated_at INTEGER);
   INSERT INTO users VALUES(2,'other');`);
     const book: Item = await (await call("POST", "items", { ...blank("book"), title: "光" })).json();
     const content = "🌙@光 和 @光";

@@ -1,9 +1,18 @@
 // 平台外壳：左侧导航（根据 modules.config.ts 自动生成）+ 右侧内容区
 import { Database, House, LogOut, UserRound } from "lucide-react";
-import { Fragment, Suspense } from "react";
+import { Suspense } from "react";
 import { getCurrentUser } from "@/core/auth/current-user";
 import { modules } from "@/modules.config";
 import { NavLink } from "./sidebar-nav";
+
+// Moments 是 Daily 的子入口，展开后单独排序。未指定的入口按注册顺序排在最后。
+const order = ["/m/daily", "/m/finance", "/m/daily/memos", "/m/notes", "/m/library"];
+const rank = new Map(order.map((href, i) => [href, i]));
+const navigation = modules.flatMap(({ id, name, icon, entries = [] }) => {
+  const href = `/m/${id}`;
+  const children = entries.map(e => ({ ...e, href: `${href}/${e.path}`, exclude: [] as string[] }));
+  return [{ name, icon, href, exclude: children.map(e => e.href) }, ...children];
+}).sort((a, b) => (rank.get(a.href) ?? order.length) - (rank.get(b.href) ?? order.length));
 
 async function UserBadge() {
   const user = await getCurrentUser();
@@ -30,24 +39,12 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
             <House className="size-4" />
             Home
           </NavLink>
-          {modules.map((m) => {
-            const entries = (m.entries ?? []).map((e) => ({ ...e, href: `/m/${m.id}/${e.path}` }));
-            return (
-              <Fragment key={m.id}>
-                {/* 额外入口的地址不算在模块本身里，避免两个同时高亮 */}
-                <NavLink href={`/m/${m.id}`} exclude={entries.map((e) => e.href)}>
-                  <m.icon className="size-4" />
-                  {m.name}
-                </NavLink>
-                {entries.map((e) => (
-                  <NavLink key={e.href} href={e.href}>
-                    <e.icon className="size-4" />
-                    {e.name}
-                  </NavLink>
-                ))}
-              </Fragment>
-            );
-          })}
+          {navigation.map(({ href, exclude, icon: Icon, name }) => (
+            <NavLink key={href} href={href} exclude={exclude}>
+              <Icon className="size-4" />
+              {name}
+            </NavLink>
+          ))}
         </nav>
         <div className="hidden px-3 pb-3 md:block">
           <NavLink href="/data"><Database className="size-4" />数据管理</NavLink>

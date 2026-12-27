@@ -6,7 +6,8 @@ import { CategoryPicker } from "./memo-categories";
 import type { MemoCategory, Mood } from "../memo-category";
 import type { Mention } from "@/core/data/mentions";
 import { useMentionInput } from "./mentions";
-import { CornerDownLeft } from "lucide-react";
+import { FolderPicker, btn } from "../../notes/controls";
+import { FolderOpen, Heading, X, CornerDownLeft } from "lucide-react";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { cn } from "@/core/ui";
 import { formatMinutes, parseTime } from "../date";
@@ -14,9 +15,12 @@ import { formatMinutes, parseTime } from "../date";
 import { PhotoTray, PickPhotos, upload, checkFiles, localPhoto, type Photo } from "./photo-picker";
 import { MAX_IMAGES, type MemoImage } from "../image-model";
 
-export type MemoDraft = { moods: Mood[]; categories: MemoCategory[]; content: string; minute: number; mentions: Mention[]; imageIds?: string[] };
+export type Archive = { title: string; folderId: number | null; folderPath: string };
+export type MemoDraft = { title?: string; folderId?: number | null; moods: Mood[]; categories: MemoCategory[]; content: string; minute: number; mentions: Mention[]; imageIds?: string[] };
 
 export function MemoEditor({
+  initialArchive,
+  onArchiveChange,
   categories,
   onCategoriesChange,
   moods,
@@ -37,6 +41,8 @@ export function MemoEditor({
   files = [],
   className,
 }: {
+  initialArchive?: { title: string | null; folderId: number | null; folderPath: string };
+  onArchiveChange?: (archive: Archive) => void;
   categories: MemoCategory[];
   moods: Mood[];
   onMoodsChange: (value: Mood[]) => void;
@@ -58,6 +64,15 @@ export function MemoEditor({
   files?: File[];
   className?: string;
 }) {
+  const [archive, setArchive] = useState<Archive>({
+    title: initialArchive?.title ?? "", folderId: initialArchive?.folderId ?? null, folderPath: initialArchive?.folderPath ?? "",
+  });
+  const [showTitle, setShowTitle] = useState(!!archive.title);
+  const [picking, setPicking] = useState(false);
+  function changeArchive(next: Archive) {
+    setArchive(next);
+    onArchiveChange?.(next);
+  }
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -92,7 +107,7 @@ export function MemoEditor({
   const trimmed = content.trim();
   const offset = content.length - content.trimStart().length;
   const links = offset ? mentions.map((m) => ({ ...m, start: m.start - offset })) : mentions;
-  const canSubmit = (trimmed.length > 0 || photos.length > 0) && !busy;
+  const canSubmit = (!archive.folderId || !!archive.title.trim()) && (trimmed.length > 0 || photos.length > 0) && !busy;
   function add(selected: File[]) {
     if (busy) return;
     const problem = checkFiles(selected, photos.length);
@@ -136,6 +151,7 @@ export function MemoEditor({
       if (retry || abort.signal.aborted) return;
       setStatus("保存中…");
       await onSubmit({
+        title: archive.title.trim(), folderId: archive.folderId,
         moods,
         categories,
         content: trimmed,
@@ -214,8 +230,27 @@ export function MemoEditor({
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted">Markdown</span>
+        <div className="flex gap-0.5">
+          <button type="button" className={btn + " px-1.5 text-xs aria-pressed:text-primary"} disabled={busy || !!archive.folderId || !!archive.title}
+            aria-pressed={showTitle} onClick={() => setShowTitle(!showTitle)}><Heading size={15}/>标题</button>
+          <button type="button" className={btn + " px-1.5 text-xs aria-pressed:text-primary"} disabled={busy}
+            aria-pressed={!!archive.folderId} onClick={() => setPicking(true)}><FolderOpen size={15}/>归档</button>
+        </div>
       </div>
+      {picking && <FolderPicker current={archive.folderId} close={() => setPicking(false)}
+        choose={async (folderId, folderPath) => {
+          changeArchive({ ...archive, folderId, folderPath });
+          setShowTitle(true);
+          if (!archive.folderId && !categories.includes("study")) onCategoriesChange([...categories, "study"]);
+        }} />}
+      {archive.folderId && <div className="flex items-center rounded-xl bg-primary/8 px-3 text-xs text-primary">
+        <button type="button" disabled={busy} className="min-w-0 flex-1 py-2.5 text-left wrap-anywhere" onClick={() => setPicking(true)}>{archive.folderPath}</button>
+        <button type="button" disabled={busy} aria-label="取消归档" className="p-2" onClick={() => changeArchive({ ...archive, folderId: null, folderPath: "" })}><X size={15}/></button>
+      </div>}
+      {showTitle && <input aria-label="标题" placeholder={archive.folderId ? "笔记标题（必填）" : "标题（可选）"}
+        required={!!archive.folderId} disabled={busy} maxLength={160} value={archive.title}
+        onChange={e => changeArchive({ ...archive, title: e.target.value })}
+        className="min-w-0 border-b border-border py-2 text-lg font-semibold outline-none placeholder:font-normal focus:border-primary" />}
       {preview && (
         <div style={{ minHeight: `${rows}lh` }} className="min-w-0 text-base leading-relaxed sm:text-sm">
           {trimmed ? <MemoMarkdown content={trimmed} mentions={links} /> :

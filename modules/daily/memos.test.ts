@@ -12,6 +12,7 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   process.env.DATABASE_PATH = join(dir, "test.db");
   const old = new Database(process.env.DATABASE_PATH);
   old.exec(`
+    CREATE TABLE users(id INTEGER PRIMARY KEY); INSERT INTO users VALUES(1),(2);
     CREATE TABLE daily_memos (
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, content TEXT NOT NULL,
       date TEXT NOT NULL, minute INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
@@ -34,6 +35,8 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   addCategories();
   assert.equal(readdirSync(dir).filter((file) => file.includes("before-memo-categories")).length, 1);
 
+  for (let i = 0; i < 2; i++) execFileSync(process.execPath, ["--import", "tsx", "scripts/migrate-notes.ts"]);
+  assert.equal(readdirSync(dir).filter(file => file.includes("before-notes")).length, 1);
   const { api } = await import("./api");
   const { categoryCounts, listMemos, listMemosInRange, createMemo, updateMemo, memoStats, deleteMemo } = await import("./data");
   const first = listMemos(1)[0];
@@ -124,6 +127,40 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   assert.equal(memoStats(1, undefined, ["mood"]).count, 0);
   await patch(first.id, false);
   assert.equal(listMemos(1, { favorites: true, q: "旧" }).length, 0);
+  await t.test("Notes 按账号隔离，校验标题、目录和排序，删除目录保留原文", async () => {
+    const { manage, directories, noteIndex, searchNotes } = await import("../notes/data");
+    const root = manage(1, { action: "create", name: "经济与金融", parentId: null })!;
+    const child = manage(1, { action: "create", name: "基础", parentId: root.id })!;
+    const other = manage(2, { action: "create", name: "私有", parentId: null })!;
+    const folderId = child.id;
+    const title = "财富的本质";
+    assert.equal(first.title, null);
+    assert.throws(() => updateMemo(1, first.id, { folderId }), /标题/);
+    assert.throws(() => createMemo(1, { title, folderId: other.id, content: "跨账号" }), /目录/);
+    assert.throws(() => manage(1, { action: "move", kind: "folder", id: root.id, parentId: folderId }), /子目录/);
+    assert.throws(() => manage(2, { action: "remove", id: root.id }), /目录/);
+    assert.equal(directories(2).length, 1);
+    assert.equal(updateMemo(1, first.id, { title, folderId })?.folderPath, "经济与金融 / 基础");
+    assert.throws(() => updateMemo(1, first.id, { title: " " }), /标题/);
+    const extra = createMemo(1, { title: "补充", content: "正文关键词", folderId });
+    assert.deepEqual(searchNotes(1, "关键词"), [extra.id]);
+    assert.deepEqual(searchNotes(2, "关键词"), []);
+    assert.equal(listMemos(1, { q: title })[0].id, first.id);
+    assert.deepEqual(noteIndex(2), []);
+    const sort = { action: "sort", kind: "note", parentId: folderId };
+    assert.throws(() => manage(1, { ...sort, order: [first.id, first.id] }), /刷新/);
+    manage(1, { ...sort, order: [extra.id, first.id] });
+    assert.deepEqual(noteIndex(1).map(n => n.id), [extra.id, first.id]);
+    manage(1, { action: "move", kind: "note", id: extra.id, parentId: null });
+    assert.equal(listMemos(1, { id: extra.id })[0].title, "补充");
+    manage(1, { action: "remove", id: root.id });
+    assert.deepEqual(noteIndex(1), []);
+    assert.deepEqual(directories(1), []);
+    const restored = listMemos(1, { id: first.id })[0];
+    assert.equal(restored.folderId, null);
+    assert.equal(restored.title, title);
+    assert.equal(restored.content, first.content);
+  });
   deleteMemo(1, second.id);
   assert.equal(memoStats(1).favorites, 0);
 });

@@ -12,12 +12,13 @@ import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
 import type { Mention } from "@/core/data/mentions";
 import type { MemoEntry } from "../data";
-import { MemoBadges, CategoryFilters, type CategoryCount } from "./memo-categories";
+import { MemoBadges } from "./memo-badges";
+import { CategoryFilters, type CategoryCount } from "./memo-categories";
 import type { MemoCategory, Mood } from "../memo-category";
 import { MemoGallery } from "./memo-gallery";
 import { PickPhotos, checkFiles } from "./photo-picker";
 import { callApi } from "./api";
-import { MEMO_GRADIENT, MemoEditor, type MemoDraft } from "./memo-editor";
+import { MEMO_GRADIENT, MemoEditor, type Archive, type MemoDraft } from "./memo-editor";
 
 const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
@@ -80,6 +81,8 @@ function useMemoFeed(initial: MemoEntry[], pageSize: number, favorites: boolean,
 }
 
 type FeedProps = {
+  moment?: number;
+  historical?: boolean;
   initial: MemoEntry[];
   initialFavorites: MemoEntry[];
   item?: string;
@@ -154,7 +157,7 @@ export function MemoJournal({ counts, stats, ...feed }: FeedProps & {
   );
 }
 
-function MemoFeed({ initial, initialFavorites, item, categories, mood, pageSize, favorites, q }:
+function MemoFeed({ initial, initialFavorites, moment, historical, item, categories, mood, pageSize, favorites, q }:
   FeedProps & { favorites: boolean; q: string }) {
   const all = useMemoFeed(initial, pageSize, false, item, categories, mood);
   const starred = useMemoFeed(initialFavorites, pageSize, true, item, categories, mood);
@@ -184,6 +187,19 @@ function MemoFeed({ initial, initialFavorites, item, categories, mood, pageSize,
     )
     .sort(byTimeDesc);
   const months = groupByMonth(shown);
+
+  useEffect(() => {
+    if (!moment) return;
+    const frame = requestAnimationFrame(() => {
+      const row = document.getElementById(`moment-${moment}`);
+      if (!row) return;
+      row.scrollIntoView({ block: "start" });
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        row.animate([{ backgroundColor: "var(--surface-2)" }, { backgroundColor: "transparent" }], 1800);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moment]);
 
   // 滚到底部附近自动加载更早的记录
   useEffect(() => {
@@ -217,13 +233,18 @@ function MemoFeed({ initial, initialFavorites, item, categories, mood, pageSize,
     };
   }, [q, favorites, patched, item, categories, mood]);
 
+  const edit = useSearchParams().get("edit") === "1";
   const actions: ItemActions = {
+    editId: edit ? moment : undefined,
     saved: (m) => setPatched((prev) => new Map(prev).set(m.id, m)),
     deleted: (id) => setDeleted((prev) => new Set(prev).add(id)),
   };
 
   return (
     <>
+      {historical && !favorites && !q && (
+        <Link href="/m/daily/memos" className="mt-3 block text-center text-sm text-primary">回到最新记录 ↑</Link>
+      )}
       {results && (
         <p role="status" className="mt-3 px-1 text-xs wrap-anywhere text-muted">
           找到 {shown.length} 条包含「{q}」的{favorites ? "收藏" : "记录"}
@@ -289,7 +310,7 @@ function MemoFeed({ initial, initialFavorites, item, categories, mood, pageSize,
   );
 }
 
-type ItemActions = { saved: (m: MemoEntry) => void; deleted: (id: number) => void };
+type ItemActions = { editId?: number; saved: (m: MemoEntry) => void; deleted: (id: number) => void };
 
 /** 一天：日期节点 + 当天的记录 */
 function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actions: ItemActions }) {
@@ -326,7 +347,7 @@ function DayBlock({ day, query, actions }: { day: DayGroup; query: string; actio
       </Link>
       <ul className="mt-1 space-y-3">
         {day.memos.map((m) => (
-          <MemoRow key={m.id} memo={m} query={query} actions={actions} />
+          <MemoRow key={actions.editId === m.id ? "edit-" + m.id : m.id} memo={m} query={query} actions={actions} />
         ))}
       </ul>
     </div>
@@ -342,7 +363,9 @@ const secondaryAction = cn(
 
 function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; actions: ItemActions }) {
   const router = useRouter();
-  const [editing, setEditing] = useState(false);
+  const fromNotes = actions.editId === memo.id && !!memo.folderId;
+  const [editing, setEditing] = useState(fromNotes);
+  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<MemoDraft>({
     moods: memo.moods,
     categories: memo.categories,
@@ -372,6 +395,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
     const m = await callApi<MemoEntry>(`/memos/${memo.id}`, "PATCH", d);
     actions.saved(m);
     setEditing(false);
+    if (fromNotes) router.replace(m.folderId ? `/m/notes/${m.id}` : `/m/daily/memos?moment=${m.id}`);
     router.refresh();
   }
 
@@ -387,7 +411,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-20px" }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className="group flex items-start"
+      id={`moment-${memo.id}`}
+      className="group flex scroll-mt-28 items-start rounded-[20px]"
     >
       <time className="hidden w-[4.25rem] shrink-0 pt-5 pr-4 text-right text-xs font-medium text-muted tabular-nums sm:block">
         {formatMinutes(memo.minute)}
@@ -410,8 +435,9 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       >
         {editing ? (
           <MemoEditor
+            initialArchive={memo}
             images={memo.images}
-            autoFocus={!!memo.content}
+            autoFocus={!fromNotes && !!memo.content}
             moods={draft.moods}
             onMoodsChange={(moods) => setDraft((d) => ({ ...d, moods }))}
             categories={draft.categories}
@@ -422,7 +448,10 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
             minute={draft.minute}
             onMinuteChange={(minute) => setDraft((d) => ({ ...d, minute }))}
             onSubmit={save}
-            onCancel={() => setEditing(false)}
+            onCancel={() => {
+              setEditing(false);
+              if (fromNotes) router.replace(`/m/notes/${memo.id}`);
+            }}
             submitLabel="保存"
           />
         ) : (
@@ -453,8 +482,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                   aria-label="删除"
                   disabled={saving}
                   heading="删除这条 Moment？"
-                  subject={memo.content.trim() || `${memo.date} · ${formatMinutes(memo.minute)}`}
-                  description={memo.images.length ? `这条记录和其中的 ${memo.images.length} 张照片将一起移除，无法在应用内恢复。` : undefined}
+                  subject={memo.title || memo.content.trim() || `${memo.date} · ${formatMinutes(memo.minute)}`}
+                  description={memo.folderId ? "这篇笔记也会从 Notes 中删除，原文和关联照片将无法恢复。" : memo.images.length ? `这条记录和其中的 ${memo.images.length} 张照片将一起移除，无法在应用内恢复。` : undefined}
                   onDelete={remove}
                   className={cn(secondaryAction, "hover:text-danger")}
                 >
@@ -478,10 +507,19 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
                 </button>
               </div>
             </div>
+            {memo.title && (memo.folderId ? (
+              <Link className="mb-3 block wrap-anywhere hover:text-primary" href={`/m/notes/${memo.id}`}>
+                <h3 className="text-lg font-semibold">{memo.title}</h3>
+                <p className="mt-1 text-xs text-primary">{memo.folderPath}</p>
+              </Link>
+            ) : <h3 className="mb-2 text-lg font-semibold wrap-anywhere">{memo.title}</h3>)}
             {memo.content && (
               <MemoMarkdown content={memo.content} mentions={memo.mentions} query={query}
-                className="text-[15px] leading-[1.8] sm:text-base sm:leading-[1.8]" />
+                className={cn("text-[15px] leading-[1.8] sm:text-base sm:leading-[1.8]",
+                  !!memo.folderId && !query && !expanded && memo.content.length > 500 && "max-h-72 overflow-hidden [mask-image:linear-gradient(black_80%,transparent)]")} />
             )}
+            {!!memo.folderId && !query && memo.content.length > 500 &&
+              <button onClick={() => setExpanded(!expanded)} className="py-2 text-sm text-primary">{expanded ? "收起全文" : "展开全文"}</button>}
             <MemoGallery images={memo.images} />
           </>
         )}
@@ -494,6 +532,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
 function Composer() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [archive, setArchive] = useState<Archive>();
   const [moods, setMoods] = useState<Mood[]>([]);
   const [categories, setCategories] = useState<MemoCategory[]>([]);
   const [content, setContent] = useState("");
@@ -563,6 +602,7 @@ function Composer() {
 
   async function save(d: MemoDraft) {
     await callApi("/memos", "POST", d);
+    setArchive(undefined);
     setMoods([]);
     setCategories([]);
     setContent("");
@@ -590,6 +630,8 @@ function Composer() {
           <div className={cn("h-1", MEMO_GRADIENT)} />
           <div className="p-4">
             <MemoEditor
+              initialArchive={archive}
+              onArchiveChange={setArchive}
               moods={moods}
               onMoodsChange={setMoods}
               categories={categories}

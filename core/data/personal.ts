@@ -3,6 +3,7 @@ import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries } from "@/modules/daily/schema";
 import { withImages, publishedFiles } from "@/modules/daily/images";
+import { folders } from "@/modules/notes/schema";
 import { libraryCount } from "@/modules/library/api";
 import { transactions } from "@/modules/finance/schema";
 
@@ -31,7 +32,8 @@ export function personalExport(userId: number, resource: "moments" | "daily") {
     const paths = new Map(publishedFiles(db.$client, userId).map((f) => [f.id, f]));
     return {
       ...meta,
-      version: 3,
+      version: 4,
+      folders: db.select().from(folders).where(eq(folders.userId, userId)).all(),
       moments: withMentions(db.$client, userId, withImages(userId, moments, true), true).map((m) => ({
         ...m,
         images: m.images.map((image) => {

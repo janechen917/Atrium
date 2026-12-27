@@ -1,4 +1,5 @@
 // 「Daily」模块的数据表。修改后运行 npm run db:push。
+import { folders } from "../notes/schema";
 import type { MemoCategory, Mood } from "./memo-category";
 import { sql } from "drizzle-orm";
 import { customType, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
@@ -55,6 +56,9 @@ export const dailyMemos = sqliteTable("daily_memos", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   content: text("content").notNull(),
+  title: text("title"),
+  folderId: integer("folder_id").references(() => folders.id, { onDelete: "set null" }),
+  sortOrder: integer("sort_order").notNull().default(0),
   categories: memoCategoryList("category").notNull().default(sql`'[]'`),
   moods: text("moods", { mode: "json" }).$type<Mood[]>().notNull().default(sql`'[]'`),
   // Drizzle Kit 会把布尔 false 误判为没有默认值，旧库加列需显式使用 SQL 默认值。

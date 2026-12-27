@@ -39,6 +39,7 @@ import {
   toDateString,
 } from "@/modules/daily/date";
 import { MemoMarkdown } from "@/modules/daily/client/memo-markdown";
+import { MemoBadges } from "@/modules/daily/client/memo-badges";
 import { MemoGallery } from "@/modules/daily/client/memo-gallery";
 import { listPhotos } from "@/modules/daily/images";
 import { imageURL } from "@/modules/daily/image-model";
@@ -305,9 +306,15 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
       body: (
         <>
           <Link
-            href={date === day ? journal : dayHref(date)}
+            href={`${journal}?moment=${m.id}`}
             className="block hover:text-primary"
           >
+            {m.categories.length > 0 && (
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                <MemoBadges memo={{ categories: m.categories, moods: m.moods }} />
+              </div>
+            )}
+            {m.title && <strong className="mb-1 block wrap-anywhere">{m.title}</strong>}
             {m.content ? <MemoMarkdown content={m.content} mentions={m.mentions} passive /> : m.images.length + " 张照片"}
           </Link>
           <MemoGallery images={m.images} compact />

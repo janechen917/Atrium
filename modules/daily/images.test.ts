@@ -29,6 +29,7 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   migrate();
   migrate();
   assert.equal(readdirSync(dir).filter((f) => f.endsWith(".db")).length, 2);
+  execFileSync(process.execPath, ["--import","tsx","scripts/migrate-notes.ts"]);
   const { db } = await import("@/core/db/client");
   t.after(() => {
     db.$client.close();

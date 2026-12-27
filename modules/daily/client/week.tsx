@@ -24,7 +24,7 @@ import { MemoMarkdown } from "./memo-markdown";
 import { TaskTitle } from "./task-title";
 import type { MemoEntry } from "../data";
 import { MemoMarkers } from "./memo-marker";
-import { MemoBadges } from "./memo-categories";
+import { MemoBadges } from "./memo-badges";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
 import { QuickAdd } from "./quick-add";
@@ -396,6 +396,7 @@ function WeekMoment({ memo }: { memo: MemoEntry }) {
       <time className="mt-0.5 text-xs tabular-nums text-muted">{formatMinutes(memo.minute)}</time>
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap gap-1"><MemoBadges memo={memo} /></div>
+        {memo.title && <strong className="mb-1 block wrap-anywhere">{memo.title}</strong>}
         {memo.content && (
           <MemoMarkdown content={memo.content} mentions={memo.mentions}
             className={cn(expandable && !expanded && "max-h-16 overflow-hidden")} />

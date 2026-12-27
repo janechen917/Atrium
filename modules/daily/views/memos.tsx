@@ -9,10 +9,17 @@ import { MemoJournal } from "../client/memos";
 import type { MemoCategory, Mood } from "../memo-category";
 import { categoryCounts, listMemos, MEMO_PAGE_SIZE, memoStats } from "../data";
 
-export function MemosView({ userId, item, categories, mood }: { mood?: Mood; userId: number; item?: string; categories: MemoCategory[] }) {
+export function MemosView({ userId, item, categories, mood, moment }: { moment?: number; mood?: Mood; userId: number; item?: string; categories: MemoCategory[] }) {
   const title = item && itemTitle(db.$client, userId, item);
   if (item && !title) notFound();
-  const initial = listMemos(userId, { item, categories, mood });
+  let initial = listMemos(userId, { item, categories, mood });
+  // 首页可能指向首屏以外的旧记录，从该条继续向前翻页。
+  const historical = moment && !initial.some((m) => m.id === moment)
+    ? listMemos(userId, { id: moment })[0]
+    : undefined;
+  if (historical) {
+    initial = [historical, ...listMemos(userId, { before: historical, limit: MEMO_PAGE_SIZE - 1 })];
+  }
   const stats = memoStats(userId, item, categories, mood);
   const favorites = initial.filter((m) => m.favorite);
   return (
@@ -42,7 +49,9 @@ export function MemosView({ userId, item, categories, mood }: { mood?: Mood; use
         </Link>
       )}
       <MemoJournal
-        key={item || "all"}
+        key={moment ?? (item || "all")}
+        moment={moment}
+        historical={!!historical}
         item={item}
         categories={categories}
         mood={mood}
