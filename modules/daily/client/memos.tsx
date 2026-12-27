@@ -4,9 +4,9 @@
 import { ArrowUpRight, Feather, Pencil, Search, Star, Trash2, X } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { WorkMention } from "./work-mention";
+import { MemoMarkdown } from "./memo-markdown";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { addDays, formatMinutes, nowMinute, today } from "../date";
@@ -479,9 +479,8 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
               </div>
             </div>
             {memo.content && (
-              <p className="text-[15px] leading-[1.8] wrap-anywhere whitespace-pre-wrap sm:text-base sm:leading-[1.8]">
-                <LinkedContent memo={memo} query={query} />
-              </p>
+              <MemoMarkdown content={memo.content} mentions={memo.mentions} query={query}
+                className="text-[15px] leading-[1.8] sm:text-base sm:leading-[1.8]" />
             )}
             <MemoGallery images={memo.images} />
           </>
@@ -489,26 +488,6 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       </div>
     </motion.li>
   );
-}
-
-/** 搜索结果里把关键词标出来 */
-function Highlight({ text, query }: { text: string; query: string }): ReactNode {
-  if (!query) return text;
-  const lower = text.toLowerCase();
-  const needle = query.toLowerCase();
-  const parts: ReactNode[] = [];
-  let i = 0;
-  for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, i)) {
-    parts.push(text.slice(i, at));
-    parts.push(
-      <mark key={at} className="rounded bg-accent/25 px-0.5 text-foreground">
-        {text.slice(at, at + needle.length)}
-      </mark>,
-    );
-    i = at + needle.length;
-  }
-  parts.push(text.slice(i));
-  return parts;
 }
 
 /** 顶部输入框：平时是一行，点开展开成编辑卡。时间默认“现在”，可以改 */
@@ -701,21 +680,5 @@ function Empty({ searching, favorites, filtered }: { searching: boolean; favorit
           : "点上面的输入框，写下第一个想法"}
       </p>
     </div>
-  );
-}
-
-function LinkedContent({ memo, query }: { memo: MemoEntry; query: string }) {
-  const parts: ReactNode[] = [];
-  let pos = 0;
-  for (const link of memo.mentions) {
-    parts.push(<Highlight key={"t" + pos} text={memo.content.slice(pos, link.start)} query={query} />);
-    parts.push(<WorkMention key={link.start} mention={link} />);
-    pos = link.start + link.title.length + 1;
-  }
-  return (
-    <>
-      {parts}
-      <Highlight text={memo.content.slice(pos)} query={query} />
-    </>
   );
 }

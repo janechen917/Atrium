@@ -20,7 +20,8 @@ import { addDays, formatMinutes, shortDate, weekdays, monthOf } from "../date";
 import { arrange, type WeekTask } from "../week-layout";
 import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
-import { LinkedText, TaskTitle } from "./task-title";
+import { MemoMarkdown } from "./memo-markdown";
+import { TaskTitle } from "./task-title";
 import type { MemoEntry } from "../data";
 import { MemoMarkers } from "./memo-marker";
 import { MemoBadges } from "./memo-categories";
@@ -396,9 +397,8 @@ function WeekMoment({ memo }: { memo: MemoEntry }) {
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap gap-1"><MemoBadges memo={memo} /></div>
         {memo.content && (
-          <p className={cn("wrap-anywhere whitespace-pre-wrap", expandable && !expanded && "line-clamp-3")}>
-            <LinkedText text={memo.content} mentions={memo.mentions} />
-          </p>
+          <MemoMarkdown content={memo.content} mentions={memo.mentions}
+            className={cn(expandable && !expanded && "max-h-16 overflow-hidden")} />
         )}
         {expandable && (
           <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}

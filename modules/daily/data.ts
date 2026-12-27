@@ -271,7 +271,7 @@ export function createMemo(
       .values({
         userId,
         content: input.content,
-        categories: input.categories,
+        categories: input.categories ?? [],
         moods: input.categories?.includes("mood") ? input.moods : [],
         date: input.date ?? today(),
         minute: input.minute ?? minuteOf(now),

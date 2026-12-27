@@ -1,12 +1,13 @@
 "use client";
 // 随手记的输入区：时间 + 多行文本。⌘/Ctrl + Enter 保存，Esc 取消。
 
+import { MemoMarkdown } from "./memo-markdown";
 import { CategoryPicker } from "./memo-categories";
 import type { MemoCategory, Mood } from "../memo-category";
 import type { Mention } from "@/core/data/mentions";
 import { useMentionInput } from "./mentions";
 import { CornerDownLeft } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { cn } from "@/core/ui";
 import { formatMinutes, parseTime } from "../date";
 
@@ -57,8 +58,28 @@ export function MemoEditor({
   files?: File[];
   className?: string;
 }) {
+  const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  // 浏览器原生随内容伸缩。旧浏览器按实际换行高度测量，并响应窗口宽度变化。
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (preview || !el || CSS.supports("field-sizing", "content")) return;
+    let width = el.clientWidth;
+    const resize = () => {
+      el.style.height = "auto";
+      el.style.height = el.scrollHeight + "px";
+    };
+    resize();
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      resize();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [content, rows, preview]);
+
   const mention = useMentionInput(area, content, mentions, onContentChange, busy);
   const [photos, setPhotos] = useState<Photo[]>(() => [
     ...images.map((saved) => ({ key: saved.id, saved })),
@@ -68,7 +89,10 @@ export function MemoEditor({
   const [status, setStatus] = useState("");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const canSubmit = (content.trim().length > 0 || photos.length > 0) && !busy;
+  const trimmed = content.trim();
+  const offset = content.length - content.trimStart().length;
+  const links = offset ? mentions.map((m) => ({ ...m, start: m.start - offset })) : mentions;
+  const canSubmit = (trimmed.length > 0 || photos.length > 0) && !busy;
   function add(selected: File[]) {
     if (busy) return;
     const problem = checkFiles(selected, photos.length);
@@ -111,14 +135,13 @@ export function MemoEditor({
       }
       if (retry || abort.signal.aborted) return;
       setStatus("保存中…");
-      const trim = content.length - content.trimStart().length;
       await onSubmit({
         moods,
-        categories: categories.length ? categories : ["daily"],
-        content: content.trim(),
+        categories,
+        content: trimmed,
         minute,
         imageIds: ids,
-        mentions: mentions.map((m) => ({ ...m, start: m.start - trim })),
+        mentions: links,
       });
     } catch {
       // 文本提交失败时保留已上传的图片，callApi 会显示服务端错误。
@@ -177,7 +200,30 @@ export function MemoEditor({
         />
         <CategoryPicker selectedMoods={moods} changeMoods={onMoodsChange} value={categories} change={onCategoriesChange} disabled={busy} />
       </div>
+      <div role="group" aria-label="Markdown 模式" className="flex items-center justify-between gap-2">
+        <div className="inline-flex rounded-xl bg-surface-2 p-1">
+          {[false, true].map((show) => (
+            <button key={String(show)} type="button" aria-pressed={preview === show}
+              className="min-h-8 rounded-lg px-3 text-xs font-medium text-muted transition aria-pressed:bg-surface aria-pressed:text-foreground aria-pressed:shadow-card"
+              onClick={() => {
+                mention.close();
+                setPreview(show);
+                if (!show) requestAnimationFrame(() => area.current?.focus({ preventScroll: true }));
+              }}>
+              {show ? "预览" : "编辑"}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs text-muted">Markdown</span>
+      </div>
+      {preview && (
+        <div style={{ minHeight: `${rows}lh` }} className="min-w-0 text-base leading-relaxed sm:text-sm">
+          {trimmed ? <MemoMarkdown content={trimmed} mentions={links} /> :
+            <p className="text-sm text-muted">{photos.length ? "图片将在正文下方显示" : "写点内容后即可预览"}</p>}
+        </div>
+      )}
       <textarea
+        hidden={preview}
         ref={area}
         disabled={busy}
         autoFocus={autoFocus}
@@ -186,9 +232,10 @@ export function MemoEditor({
         onClick={mention.close}
         rows={rows}
         placeholder={placeholder}
-        className="w-full min-w-0 resize-none bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
+        style={{ minHeight: `${rows}lh` }}
+        className="field-sizing-content w-full min-w-0 resize-none overflow-y-hidden bg-transparent text-base sm:text-sm leading-relaxed outline-none placeholder:text-muted/60"
       />
-      {mention.panel}
+      {!preview && mention.panel}
       {photos.length > 0 && (
         <>
           <PhotoTray photos={photos} change={setPhotos} busy={busy} retry={(photo) => void submit(photo)} />
@@ -214,7 +261,7 @@ export function MemoEditor({
         ))}
       <div className="flex flex-wrap items-center justify-between gap-1">
         <PickPhotos add={add} disabled={busy || photos.length >= MAX_IMAGES} />
-        {mention.button}
+        {!preview && mention.button}
         <span className="hidden text-[11px] text-muted/80 lg:pointer-fine:inline">
           <kbd className="font-sans">⌘</kbd> + <kbd className="font-sans">Enter</kbd> 保存
           {onCancel && " · Esc 取消"}

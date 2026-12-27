@@ -38,6 +38,7 @@ import {
   weekDates,
   toDateString,
 } from "@/modules/daily/date";
+import { MemoMarkdown } from "@/modules/daily/client/memo-markdown";
 import { MemoGallery } from "@/modules/daily/client/memo-gallery";
 import { listPhotos } from "@/modules/daily/images";
 import { imageURL } from "@/modules/daily/image-model";
@@ -305,9 +306,9 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
         <>
           <Link
             href={date === day ? journal : dayHref(date)}
-            className="whitespace-pre-wrap wrap-anywhere hover:text-primary"
+            className="block hover:text-primary"
           >
-            {m.content || m.images.length + " 张照片"}
+            {m.content ? <MemoMarkdown content={m.content} mentions={m.mentions} passive /> : m.images.length + " 张照片"}
           </Link>
           <MemoGallery images={m.images} compact />
         </>

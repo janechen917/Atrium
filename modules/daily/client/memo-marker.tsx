@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/core/ui";
 import { formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
-import { LinkedText } from "./task-title";
+import { MemoMarkdown } from "./memo-markdown";
 import { MemoBadges } from "./memo-categories";
 import { MemoGallery } from "./memo-gallery";
 import { MEMO_GRADIENT } from "./memo-editor";
@@ -222,14 +222,10 @@ function MemoPopover({
               <time className="text-xs font-medium text-primary tabular-nums">{formatMinutes(m.minute)}</time>
               <MemoBadges memo={m} />
             </div>
-            <p
-              className={cn(
-                "text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap",
-                !pinned && "line-clamp-3",
-              )}
-            >
-              {pinned ? <LinkedText text={m.content} mentions={m.mentions} /> : m.content}
-            </p>
+            {m.content && (
+              <MemoMarkdown content={m.content} mentions={m.mentions} passive={!pinned}
+                className={cn("text-sm leading-relaxed", !pinned && "max-h-24 overflow-hidden")} />
+            )}
             {pinned ? (
               <MemoGallery images={m.images} compact />
             ) : (

@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
-import { Brain, Check, ChevronDown, Clapperboard, Coffee, GraduationCap, Lightbulb, Quote, Smile, Utensils } from "lucide-react";
+import { Brain, Check, ChevronDown, Clapperboard, Coffee, GraduationCap, Lightbulb, Quote, Smile, Tags, Utensils } from "lucide-react";
 import { cn } from "@/core/ui";
 import { motion } from "motion/react";
 import { memoCategories, moods, maxMoods, type Mood, type MemoCategory } from "../memo-category";
@@ -93,11 +93,12 @@ export function CategoryPicker({ value, change, disabled, selectedMoods, changeM
       }
     }}>
       <button type="button" disabled={disabled} aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={"选择分类，" + (names || "默认日常")}
+        aria-label={"选择分类，" + (names || "未选择")}
         className="ml-auto flex min-h-9 items-center gap-1 rounded-full">
         {selectedMoods.length
           ? <span className="rounded-full bg-pink-500/10 px-2 py-1">{selectedMoods.map((m) => moods[m][0]).join(" ")}</span>
-          : <CategoryBadge value={value[0] ?? "daily"} />}
+          : value.length ? <CategoryBadge value={value[0]} />
+          : <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-1"><Tags size={13} />添加标签</span>}
         {value.length > 1 && <span className="font-medium text-primary">+{value.length - 1}</span>}
         <ChevronDown size={14} className={cn("transition-transform", open && "rotate-180")} />
       </button>
@@ -125,7 +126,7 @@ export function CategoryPicker({ value, change, disabled, selectedMoods, changeM
             <MoodGrid selected={selectedMoods} disabled={disabled} choose={(key) => changeMoods(toggle(selectedMoods, key))} />
           )}
           <div className="flex items-center justify-between pl-2 pt-1">
-            <span aria-live="polite">{value.length ? `已选 ${value.length} 个分类` : "可多选，未选时归入日常"}</span>
+            <span aria-live="polite">{value.length ? `已选 ${value.length} 个分类` : "可多选，也可不选"}</span>
             <button type="button" className="rounded-xl px-3 py-2 font-medium text-primary hover:bg-surface"
               onClick={() => setOpen(false)}>完成</button>
           </div>

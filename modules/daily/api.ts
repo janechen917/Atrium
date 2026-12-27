@@ -105,8 +105,8 @@ const POST: ModuleApiHandler = async (req, { slug, user }) => {
     }
     case "memos": {
       // body: { content, date?: "YYYY-MM-DD", minute?: 0~1439 }，不传就是此刻
-      const categories = parseCategories("categories" in body ? body.categories : "category" in body ? body.category : "daily");
-      if (!categories?.length) return bad("无效的分类");
+      const categories = parseCategories("categories" in body ? body.categories : "category" in body ? body.category : []);
+      if (!categories) return bad("无效的分类");
       const moods = body.moods === undefined ? [] : body.moods;
       if (!validMoods(moods) || (moods.length && !categories.includes("mood"))) return bad("无效的心情");
       const content = text(body.content);
@@ -174,7 +174,7 @@ const PATCH: ModuleApiHandler = async (req, { slug, user }) => {
       const patch: MemoPatch = { imageIds: imageIds(body.imageIds) };
       if ("categories" in body || "category" in body) {
         const categories = parseCategories("categories" in body ? body.categories : body.category);
-        if (!categories?.length) return bad("无效的分类");
+        if (!categories) return bad("无效的分类");
         patch.categories = categories;
       }
       if ("moods" in body) {

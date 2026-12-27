@@ -39,7 +39,7 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   const first = listMemos(1)[0];
   assert.equal(first.content, "旧记录");
   assert.equal(first.favorite, false);
-  assert.deepEqual(first.categories, ["daily"]);
+  assert.deepEqual(first.categories, []);
   assert.deepEqual(first.moods, []);
   const context = { user: { id: 1, username: "甲" }, slug: ["memos"] };
   const url = "http://localhost/api/m/daily/memos";
@@ -59,9 +59,10 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   assert.deepEqual(listMemosInRange(1, first.date, first.date).map((m) => m.id), [second.id, first.id]);
   assert.deepEqual(listMemosInRange(1, "2025-02-03", "2025-02-09"), []);
   assert.equal(second.favorite, false);
+  assert.deepEqual(second.categories, []);
   await patch(second.id, true);
   updateMemo(1, second.id, { content: "修改后的记录" });
-  createMemo(1, data);
+  const tagged = createMemo(1, { ...data, categories: ["daily"] });
   assert.deepEqual(memoStats(1), { count: 3, days: 1, favorites: 2 });
   const top = listMemos(1, { favorites: true, limit: 1 })[0];
   assert.equal(top.id, second.id);
@@ -86,7 +87,7 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   assert.deepEqual(categoryCounts(1).find((x) => x.category === "quote"), { category: "quote", count: 2, favorites: 1 });
   const older = await api!.GET!(new Request(url + "?category=quote&before=" + before), context);
   assert.deepEqual(await older.json(), []);
-  assert.equal(listMemos(1, { categories: ["daily"] }).length, 2);
+  assert.deepEqual(listMemos(1, { categories: ["daily"] }).map((m) => m.id), [tagged.id]);
   const multi = await api!.PATCH!(new Request(url, {
     method: "PATCH", body: JSON.stringify({ categories: ["quote", "food", "food"] }),
   }), { ...context, slug: ["memos", String(second.id)] });
@@ -96,7 +97,8 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   assert.deepEqual(memoStats(1, undefined, ["quote", "food"]), { count: 2, days: 1, favorites: 1 });
   assert.deepEqual(categoryCounts(1).find((x) => x.category === "food"), { category: "food", count: 1, favorites: 1 });
   assert.equal(listMemos(1, { categories: ["food"], favorites: true, q: "记录" }).length, 1);
-  assert.equal(listMemos(1, { categories: ["daily"] }).some((m) => m.id === first.id), true);
+  const untagged = await api!.POST!(new Request(url, { method: "POST", body: JSON.stringify(data) }), context);
+  assert.deepEqual((await untagged.json()).categories, []);
   const setMood = (moods: string[], categories = ["mood", "food"]) =>
     api!.PATCH!(new Request(url, { method: "PATCH", body: JSON.stringify({ categories, moods }) }),
       { ...context, slug: ["memos", String(second.id)] });
@@ -116,6 +118,10 @@ test("收藏与分类升级保留旧记录，分类、收藏、分页和搜索�
   assert.equal((await setMood([])).status, 200);
   assert.equal(memoStats(1, undefined, ["mood"]).count, 1);
   assert.equal(memoStats(1, undefined, ["mood"], "happy").count, 0);
+  const clear = await api!.PATCH!(new Request(url, { method: "PATCH", body: JSON.stringify({ categories: [] }) }),
+    { ...context, slug: ["memos", String(second.id)] });
+  assert.deepEqual((await clear.json()).categories, []);
+  assert.equal(memoStats(1, undefined, ["mood"]).count, 0);
   await patch(first.id, false);
   assert.equal(listMemos(1, { favorites: true, q: "旧" }).length, 0);
   deleteMemo(1, second.id);

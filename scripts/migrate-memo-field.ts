@@ -32,7 +32,7 @@ export async function migrateMemoField(field: "category" | "favorite") {
         db.exec("ALTER TABLE daily_memos ADD COLUMN favorite INTEGER DEFAULT '0' NOT NULL");
         return;
       }
-      if (missing("category")) db.exec("ALTER TABLE daily_memos ADD COLUMN category TEXT DEFAULT 'daily' NOT NULL");
+      if (missing("category")) db.exec("ALTER TABLE daily_memos ADD COLUMN category TEXT DEFAULT '[]' NOT NULL");
       if (missing("moods")) db.exec("ALTER TABLE daily_memos ADD COLUMN moods TEXT DEFAULT '[]' NOT NULL");
     })();
     console.log("已添加 Moments " + label + "字段");

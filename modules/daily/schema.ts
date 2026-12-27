@@ -55,7 +55,7 @@ export const dailyMemos = sqliteTable("daily_memos", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   content: text("content").notNull(),
-  categories: memoCategoryList("category").notNull().default(sql`'daily'`),
+  categories: memoCategoryList("category").notNull().default(sql`'[]'`),
   moods: text("moods", { mode: "json" }).$type<Mood[]>().notNull().default(sql`'[]'`),
   // Drizzle Kit 会把布尔 false 误判为没有默认值，旧库加列需显式使用 SQL 默认值。
   favorite: integer("favorite", { mode: "boolean" })
