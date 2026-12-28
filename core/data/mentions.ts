@@ -20,9 +20,24 @@ CREATE TABLE IF NOT EXISTS library_task_mentions(
 );
 CREATE INDEX IF NOT EXISTS library_task_mentions_item ON library_task_mentions(user_id,item_id,task_id);
 `;
-type Source = "memo" | "task";
+const quickMentionsSchema = `
+CREATE TABLE IF NOT EXISTS library_quick_mentions(
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ quick_id INTEGER NOT NULL REFERENCES daily_quick_tasks(id) ON DELETE CASCADE,
+ position INTEGER NOT NULL,
+ item_id TEXT NOT NULL REFERENCES library_items(id) ON DELETE CASCADE,
+ title TEXT NOT NULL, PRIMARY KEY(user_id,quick_id,position)
+);
+CREATE INDEX IF NOT EXISTS library_quick_mentions_item ON library_quick_mentions(user_id,item_id,quick_id);
+`;
+const sources = {
+  memo: { table: "library_mentions", schema: mentionsSchema },
+  task: { table: "library_task_mentions", schema: taskMentionsSchema },
+  quick: { table: "library_quick_mentions", schema: quickMentionsSchema },
+};
+type Source = keyof typeof sources;
 function table(source: Source) {
-  return source === "task" ? "library_task_mentions" : "library_mentions";
+  return sources[source].table;
 }
 export function hasMentions(db: Database.Database, source: Source = "memo") {
   return !!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(table(source));
@@ -46,7 +61,7 @@ export function saveMentions(
   if (!Array.isArray(input) || input.length > 100) throw new MentionError("每条记录最多关联 100 次作品");
   if (hasMentions(db, source)) db.prepare(`DELETE FROM ${table(source)} WHERE user_id=? AND ${source}_id=?`).run(uid, record);
   if (!input.length) return;
-  if (!hasMentions(db, source)) db.exec(source === "task" ? taskMentionsSchema : mentionsSchema);
+  if (!hasMentions(db, source)) db.exec(sources[source].schema);
   let end = 0;
   const insert = db.prepare(
     `INSERT INTO ${table(source)}(user_id,${source}_id,position,item_id,title) VALUES (?,?,?,?,?)`,
@@ -104,8 +119,8 @@ export function withMentions<T extends { id: number; content: string }>(
 }
 
 export function withTaskMentions<T extends { id: number; title: string }>(
-  db: Database.Database, uid: number, tasks: T[], all = false,
+  db: Database.Database, uid: number, tasks: T[], all = false, source: "task" | "quick" = "task",
 ) {
-  const linked = withMentions(db, uid, tasks.map(({ id, title }) => ({ id, content: title })), all, "task");
+  const linked = withMentions(db, uid, tasks.map(({ id, title }) => ({ id, content: title })), all, source);
   return tasks.map((task, i) => ({ ...task, title: linked[i].content, mentions: linked[i].mentions }));
 }

@@ -48,7 +48,7 @@ export const taskSlots = sqliteTable("daily_task_slots", {
 }, t => [index("daily_slot_task").on(t.taskId, t.scheduledStart)]);
 
 export type TaskSlot = typeof taskSlots.$inferSelect;
-export type QuickTask = typeof quickTasks.$inferSelect;
+export type QuickTask = typeof quickTasks.$inferSelect & { mentions: import("@/core/data/mentions").Mention[] };
 
 /** 仅为兼容旧数据库保留历史表，避免同步结构时删除已有记录。 */
 export const dailyTimeEntries = sqliteTable("daily_time_entries", {

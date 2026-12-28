@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
+import { saveMentions, withTaskMentions } from "@/core/data/mentions";
 import { db } from "@/core/db/client";
 import { DAY_MINUTES, isDateString, nowMinute, today } from "./date";
 import { dailyTasks as tasks, quickTasks as quick, taskSlots as slots, type TaskSlot, type Task } from "./schema";
@@ -22,7 +23,8 @@ export function withSlots<T extends { id: number }>(userId: number, rows: T[]) {
 }
 
 export function templates(userId: number) {
-  return db.select().from(quick).where(eq(quick.userId, userId)).orderBy(asc(quick.id)).all();
+  const rows = db.select().from(quick).where(eq(quick.userId, userId)).orderBy(asc(quick.id)).all();
+  return withTaskMentions(db.$client, userId, rows, true, "quick");
 }
 
 function id(value: unknown) {
@@ -37,12 +39,15 @@ export function manageTemplate(userId: number, input: Record<string, unknown>) {
     return db.delete(quick).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).run().changes;
   }
   if (!title || title.length > 120) throw new ScheduleError("请输入 1 至 120 字的任务名称");
-  if (input.action === "create") return db.insert(quick).values({ userId, title }).returning().get();
-  if (input.action === "rename") {
-    const row = db.update(quick).set({ title }).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).returning().get();
-    if (row) return row;
-  }
-  throw new ScheduleError("找不到快捷任务");
+  if (input.action !== "create" && input.action !== "rename") throw new ScheduleError("操作无效");
+  return db.transaction(tx => {
+    const row = input.action === "create"
+      ? tx.insert(quick).values({ userId, title }).returning().get()
+      : tx.update(quick).set({ title }).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).returning().get();
+    if (!row) throw new ScheduleError("找不到快捷任务");
+    saveMentions(db.$client, userId, row.id, title, input.mentions ?? [], "quick");
+    return row;
+  });
 }
 
 function checked(start: unknown, duration: unknown) {
@@ -96,8 +101,13 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
       const quickId = id(input.quickId);
       const template = tx.select().from(quick).where(and(eq(quick.id, quickId), eq(quick.userId, userId))).get();
       if (!template) throw new ScheduleError("找不到快捷任务");
-      task = tx.select().from(tasks).where(and(where, eq(tasks.quickId, quickId))).get()
-        ?? tx.insert(tasks).values({ userId, quickId, plannedDate: date, title: template.title, durationMin: DEFAULT_MINUTES }).returning().get();
+      task = tx.select().from(tasks).where(and(where, eq(tasks.quickId, quickId))).get();
+      // 仅在当天首次排期时复制关联，后续追加时间段保留当天任务自己的编辑。
+      if (!task) {
+        const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
+        task = tx.insert(tasks).values({ userId, quickId, plannedDate: date, title: linked.title, durationMin: DEFAULT_MINUTES }).returning().get();
+        saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
+      }
     } else {
       const scope = and(eq(tasks.id, id(input.taskId)), eq(tasks.userId, userId));
       task = tx.select().from(tasks).where(scope).get();

@@ -1,4 +1,5 @@
 import { index, primaryKey, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { quickTasks } from "../daily/schema";
 import { users } from "../../core/db/schema";
 import type { Kind, Status } from "./model";
 
@@ -67,5 +68,20 @@ export const libraryTaskMentions = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.userId, t.taskId, t.position] }),
     index("library_task_mentions_item").on(t.userId, t.itemId, t.taskId),
+  ],
+);
+
+export const libraryQuickMentions = sqliteTable(
+  "library_quick_mentions",
+  {
+    userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    quickId: integer("quick_id").notNull().references(() => quickTasks.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    itemId: text("item_id").notNull().references(() => libraryItems.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+  },
+  t => [
+    primaryKey({ columns: [t.userId, t.quickId, t.position] }),
+    index("library_quick_mentions_item").on(t.userId, t.itemId, t.quickId),
   ],
 );

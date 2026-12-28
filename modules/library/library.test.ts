@@ -238,7 +238,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     assert.equal(sql.prepare("SELECT count(*) FROM library_mentions").pluck().get(), 0);
     sql.exec("DELETE FROM users WHERE id=2");
   });
-  await t.test("Daily 任务关联按账号隔离，移动、完成、改名和删除保持数据一致", async () => {
+  await t.test("Daily 任务关联按账号隔离，移动、完成、改名和删除保持数据一致", async (t) => {
     const { createTask, updateTask, deleteTask, listInbox, listDayTasks } = await import("../daily/data");
     sql.exec(`CREATE TABLE daily_tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT,
       status TEXT DEFAULT 'todo', planned_date TEXT, scheduled_start INTEGER, duration_min INTEGER DEFAULT 30,
@@ -255,11 +255,41 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     assert.throws(() => updateTask(1, task.id, { title: "读错了", mentions: [link] }), /关联作品/);
     assert.deepEqual(listInbox(1)[0].mentions, [link]);
     const day = "2026-12-26";
+    const { manageTemplate, templates } = await import("../daily/schedule");
+    const draft = { action: "create", title, mentions: [link] };
+    assert.throws(() => manageTemplate(2, draft), /关联作品/);
+    assert.deepEqual(templates(2), []);
+    manageTemplate(1, draft);
+    const [quick] = templates(1);
+    assert.deepEqual(quick.mentions, [link]);
+    assert.throws(() => manageTemplate(1, { ...draft, id: quick.id, action: "rename", title: "错误" }), /关联作品/);
+    assert.deepEqual(templates(1), [quick]);
     updateTask(1, task.id, { plannedDate: day, status: "done" });
     assert.equal(list(1).find((i) => i.id === book.id)?.status, book.status);
     const path = "items/" + book.id;
     const renamed = await (await call("PATCH", path, { title: "沙丘一", updatedAt: book.updatedAt })).json();
     assert.equal(listDayTasks(1, day)[0].title, "阅读 @沙丘一");
+    assert.equal(templates(1)[0].title, "阅读 @沙丘一");
+    await t.test("快捷任务首次排期复制作品，追加时保留当天修改，删除模板不影响历史任务", async sub => {
+      sub.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 27, 9, 0) });
+      const { changeSlot } = await import("../daily/schedule");
+      const auto = { action: "auto", date: "2026-12-27", quickId: quick.id };
+      const generated = changeSlot(1, auto);
+      const read = () => listDayTasks(1, auto.date).find(row => row.id === generated.taskId)!;
+      assert.deepEqual(read().mentions, [{ ...link, title: "沙丘一" }]);
+      updateTask(1, generated.taskId, { title: "今天复习", mentions: [] });
+      changeSlot(1, auto);
+      assert.equal(read().title, "今天复习");
+      assert.deepEqual(read().mentions, []);
+      assert.equal(read().slots.length, 2);
+      const copy = manageTemplate(1, { ...draft, title: "读 @沙丘一", mentions: [{ ...link, title: "沙丘一", start: 2 }] });
+      assert.ok(typeof copy !== "number");
+      const future = changeSlot(1, { ...auto, quickId: copy.id });
+      manageTemplate(1, { action: "delete", id: copy.id });
+      assert.equal(listDayTasks(1, auto.date).find(row => row.id === future.taskId)?.mentions[0].itemId, book.id);
+      deleteTask(1, generated.taskId);
+      deleteTask(1, future.taskId);
+    });
     const other = createTask(1, "阅读 @沙丘一", null, [link]);
     deleteTask(1, other.id);
     assert.equal(sql.prepare("SELECT count(*) FROM library_task_mentions").pluck().get(), 1);
@@ -268,6 +298,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     assert.equal(fallback.title, title);
     assert.deepEqual(fallback.mentions, []);
     assert.equal(fallback.status, "done");
+    assert.deepEqual(templates(1)[0].mentions, []);
     sql.exec("DELETE FROM users WHERE id=2");
   });
   const exported = await (await call("GET", "export")).json();

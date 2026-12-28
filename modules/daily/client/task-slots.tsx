@@ -9,6 +9,7 @@ import { DAY_MINUTES, formatMinutes, parseTime, today } from "../date";
 import type { ScheduledTask } from "../schedule";
 import type { QuickTask, TaskSlot } from "../schema";
 import { DEFAULT_MINUTES, progress, STEP } from "../slots";
+import { TaskTitle, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 
 export type SlotAction = {
@@ -26,29 +27,32 @@ const icon = "grid size-9 shrink-0 place-items-center rounded-xl text-muted tran
 const field = "h-10 min-w-0 rounded-xl bg-surface-2 px-2 text-base outline-none focus:ring-2 focus:ring-primary/20 [color-scheme:light_dark]";
 
 function QuickTaskForm({ task, onSave, onCancel }: { task?: QuickTask; onSave: () => void; onCancel?: () => void }) {
-  const [title, setTitle] = useState(task?.title ?? "");
   const [busy, setBusy] = useState(false);
+  const { title, input, picker, links } = useTaskTitle(busy, task);
   return (
-    <form className="flex w-full items-center gap-2" onSubmit={async e => {
+    <form className="flex w-full flex-wrap items-center gap-1 sm:gap-2" onSubmit={async e => {
       e.preventDefault();
       if (!title.trim() || busy) return;
       setBusy(true);
       try {
-        await callApi("/quick-tasks", "POST", { action: task ? "rename" : "create", id: task?.id, title });
+        await callApi("/quick-tasks", "POST", { action: task ? "rename" : "create", id: task?.id, title: title.trim(), mentions: links });
         onSave();
       } catch { /* 接口已提示 */ }
       finally { setBusy(false); }
     }}>
       <input className={field + " flex-1"} maxLength={120} aria-label={task ? "编辑快捷任务名称" : "快捷任务名称"}
-        autoFocus readOnly={busy} value={title} onChange={e => setTitle(e.target.value)}
+        autoFocus {...input}
         onKeyDown={e => {
-          if (e.key === "Escape" && onCancel && !busy && !e.nativeEvent.isComposing) {
+          if (e.key === "Escape" && !busy && !e.nativeEvent.isComposing) {
             e.stopPropagation();
-            onCancel();
+            if (picker.panel) picker.close();
+            else onCancel?.();
           }
         }}/>
+      {picker.button}
       <button className={primary} disabled={!title.trim() || busy}>{task ? "保存" : "创建"}</button>
       {onCancel && <button className={icon} type="button" disabled={busy} aria-label="取消编辑" onClick={onCancel}><X size={16}/></button>}
+      {picker.panel && <div className="min-w-0 basis-full">{picker.panel}</div>}
     </form>
   );
 }
@@ -81,7 +85,7 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
           router.refresh();
         }}/>
       ) : <div className="flex items-center gap-1 text-sm" key={q.id}>
-        <span className="min-w-0 flex-1 wrap-anywhere">{q.title}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere"><TaskTitle task={q}/></span>
         <button type="button" className={icon} aria-label={"重命名 " + q.title}
           onClick={() => setEditing(q.id)}><Pencil size={15}/></button>
         <DeleteAction className={icon} aria-label={"删除快捷任务 " + q.title} subject={q.title} heading="删除快捷任务？"
@@ -94,16 +98,18 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
       {shortcuts.map(q => {
         const slots = byTemplate.get(q.id)?.slots ?? [];
         const { count, total, complete } = progress(slots);
-        return <button type="button" key={q.id} disabled={saving} aria-label={"安排 " + q.title}
-          onClick={() => void change({ action: "auto", quickId: q.id })}
-          className={cn("group flex min-w-0 flex-col gap-2 rounded-xl p-3 text-left transition hover:-translate-y-0.5 active:scale-95 disabled:opacity-60",
-            complete ? "bg-success/8" : "bg-primary/6 hover:bg-primary/10")}>
+        return <div key={q.id}
+          className={cn("relative flex min-w-0 flex-col gap-2 rounded-xl p-3 text-left transition hover:-translate-y-0.5 active:scale-95",
+            saving && "opacity-60", complete ? "bg-success/8" : "bg-primary/6 hover:bg-primary/10")}>
+          <button type="button" disabled={saving} aria-label={"安排 " + q.title}
+            onClick={() => void change({ action: "auto", quickId: q.id })}
+            className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"/>
           <span className="flex w-full items-start justify-between gap-1 text-sm font-medium">
-            <span className="line-clamp-2 wrap-anywhere">{q.title}</span>
+            <span className="line-clamp-2 min-w-0 wrap-anywhere"><TaskTitle task={q}/></span>
             <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>
           </span>
           <span className="mt-auto text-xs text-muted tabular-nums">{slots.length ? `${total} 分 · 完成 ${count}/${slots.length}` : "安排下一段"}</span>
-        </button>;
+        </div>;
       })}
     </div>}
   </section>;

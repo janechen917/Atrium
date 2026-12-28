@@ -6,10 +6,10 @@ import { useMentionInput } from "./mentions";
 export type LinkedTitle = { title: string; mentions?: Mention[] };
 export type AddTask = (title: string, mentions: Mention[]) => Promise<unknown>;
 
-export function useTaskTitle(busy: boolean) {
+export function useTaskTitle(busy: boolean, initial?: LinkedTitle) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [title, setTitle] = useState("");
-  const [mentions, setMentions] = useState<Mention[]>([]);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [mentions, setMentions] = useState<Mention[]>(initial?.mentions ?? []);
   function change(value: string, links: Mention[]) {
     setTitle(value);
     setMentions(links);
