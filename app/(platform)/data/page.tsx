@@ -12,6 +12,7 @@ import {
   HardDrive,
   Library,
   LockKeyhole,
+  NotebookText,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
@@ -58,6 +59,13 @@ function Personal({ counts, pin }: { counts: ReturnType<typeof personalCounts>; 
       color: "bg-pink-500/10 text-pink-600 dark:text-pink-400",
       href: "/api/data/moments",
       detail: `${counts.moments} 条记录 · 含收藏标记`,
+    },
+    {
+      name: "Notes",
+      Icon: NotebookText,
+      color: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+      href: "/api/data/notes",
+      detail: `${counts.notes} 篇笔记 · ${counts.folders} 个目录 · 含正文和图片路径`,
     },
     {
       name: "Finance",
@@ -122,7 +130,7 @@ function FullBackup({ summary, pin }: { summary: Summary; pin: boolean }) {
           </span>
           <div>
             <h2 className="text-lg font-semibold tracking-tight">完整备份</h2>
-            <p className="mt-1 text-[13px] leading-relaxed text-muted">ZIP 包含数据库、上传文件和清单。</p>
+            <p className="mt-1 text-[13px] leading-relaxed text-muted">ZIP 包含所有模块的数据（含 Notes）、上传文件和清单。</p>
           </div>
         </div>
         {uploadBytes !== null ? (

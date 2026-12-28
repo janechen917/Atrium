@@ -1,6 +1,6 @@
 import { templates, withSlots } from "@/modules/daily/schedule";
 import { withMentions, withTaskMentions } from "./mentions";
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { dailyMemos, dailyReviews, dailyTasks, dailyTimeEntries } from "@/modules/daily/schema";
 import { withImages, publishedFiles } from "@/modules/daily/images";
@@ -8,41 +8,44 @@ import { folders } from "@/modules/notes/schema";
 import { libraryCount } from "@/modules/library/api";
 import { transactions } from "@/modules/finance/schema";
 
+const archivedNotes = (userId: number) => and(eq(dailyMemos.userId, userId), isNotNull(dailyMemos.folderId));
+
 export function personalCounts(userId: number) {
-  const rows = (table: typeof dailyMemos | typeof dailyTasks | typeof dailyReviews | typeof transactions) =>
+  const rows = (table: typeof dailyMemos | typeof dailyTasks | typeof dailyReviews | typeof transactions | typeof folders) =>
     db.select({ n: count() }).from(table).where(eq(table.userId, userId)).get()!.n;
   return {
     tasks: rows(dailyTasks),
     reviews: rows(dailyReviews),
     moments: rows(dailyMemos),
+    notes: db.select({ n: count() }).from(dailyMemos).where(archivedNotes(userId)).get()!.n,
+    folders: rows(folders),
     finance: rows(transactions),
     library: libraryCount(userId),
   };
 }
 
 // 个人导出不受页面分页和搜索上限影响。Finance 复用模块已有的导出接口。
-export function personalExport(userId: number, resource: "moments" | "daily") {
+export function personalExport(userId: number, resource: "moments" | "daily" | "notes") {
   const meta = { version: 1, module: resource, exportedAt: new Date().toISOString() };
-  if (resource === "moments") {
+  if (resource === "moments" || resource === "notes") {
     const moments = db
       .select()
       .from(dailyMemos)
-      .where(eq(dailyMemos.userId, userId))
+      .where(resource === "notes" ? archivedNotes(userId) : eq(dailyMemos.userId, userId))
       .orderBy(desc(dailyMemos.date), desc(dailyMemos.minute), desc(dailyMemos.id))
       .all();
     const paths = new Map(publishedFiles(db.$client, userId).map((f) => [f.id, f]));
-    return {
-      ...meta,
-      version: 4,
-      folders: db.select().from(folders).where(eq(folders.userId, userId)).all(),
-      moments: withMentions(db.$client, userId, withImages(userId, moments, true), true).map((m) => ({
-        ...m,
-        images: m.images.map((image) => {
-          const file = paths.get(image.id)!;
-          return { ...image, path: "uploads/" + file.path, sha256: file.sha256 };
-        }),
-      })),
-    };
+    const directories = db.select().from(folders).where(eq(folders.userId, userId)).all();
+    const entries = withMentions(db.$client, userId, withImages(userId, moments, true), true).map(m => ({
+      ...m,
+      images: m.images.map(image => {
+        const file = paths.get(image.id)!;
+        return { ...image, path: "uploads/" + file.path, sha256: file.sha256 };
+      }),
+    }));
+    return resource === "notes"
+      ? { ...meta, folders: directories, notes: entries }
+      : { ...meta, version: 4, folders: directories, moments: entries };
   }
   return db.transaction((tx) => ({
     ...meta,

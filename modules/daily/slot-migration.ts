@@ -8,6 +8,9 @@ export function migrateSlots(db: Database.Database) {
     db.exec(`CREATE TABLE IF NOT EXISTS daily_quick_tasks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, title TEXT NOT NULL)`);
+    const quickColumns = db.pragma("table_info(daily_quick_tasks)") as { name: string }[];
+    if (!quickColumns.some(c => c.name === "duration_min"))
+      db.exec("ALTER TABLE daily_quick_tasks ADD COLUMN duration_min INTEGER NOT NULL DEFAULT 30");
     if (!columns.some(c => c.name === "quick_id"))
       db.exec("ALTER TABLE daily_tasks ADD COLUMN quick_id INTEGER REFERENCES daily_quick_tasks(id) ON DELETE SET NULL");
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS daily_quick_day ON daily_tasks(user_id,quick_id,planned_date);

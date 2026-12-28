@@ -15,7 +15,7 @@ async function migrate() {
       throw new Error("找不到 daily_tasks，请核对数据库路径");
     }
     if (fields.some(c => c.name === "quick_id") &&
-        db.pragma("table_info(daily_quick_tasks)", { simple: true }) !== undefined &&
+        (db.pragma("table_info(daily_quick_tasks)") as { name: string }[]).some(c => c.name === "duration_min") &&
         db.pragma("table_info(daily_task_slots)", { simple: true }) !== undefined) return;
     const backup = path + ".before-slots-" + Date.now() + ".db";
     await db.backup(backup);
@@ -28,7 +28,7 @@ async function migrate() {
     }
     console.log("已备份到", backup);
     migrateSlots(db);
-    console.log("快捷任务和多时间段升级完成");
+    console.log("常用任务和多时间段升级完成");
   } finally {
     db.close();
   }

@@ -35,7 +35,7 @@ export function listDayTasks(userId: number, date: string) {
     date === today()
       ? or(
           eq(dailyTasks.plannedDate, date),
-          // 快捷任务每天独立，昨天的未完成段保留在昨天。
+          // 常用任务每天独立，昨天的未完成段保留在昨天。
           and(isNull(dailyTasks.quickId), eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
         )
       : eq(dailyTasks.plannedDate, date);

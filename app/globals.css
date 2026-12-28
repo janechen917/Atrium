@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./s01.css";
+@import "./c02.css";
 
 /* 平台统一配色：模块里用 bg-background / bg-surface / text-muted / border-border / bg-primary 等类名 */
 :root {

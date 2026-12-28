@@ -25,7 +25,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/data/
   const { resource } = await params;
   const { date, time } = shanghai();
   try {
-    if (resource === "daily" || resource === "moments") {
+    if (resource === "daily" || resource === "moments" || resource === "notes") {
       return Response.json(personalExport(user.id, resource), {
         headers: { ...headers, "Content-Disposition": `attachment; filename="${resource}-${date}.json"` },
       });

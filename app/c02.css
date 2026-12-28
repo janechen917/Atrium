@@ -1,0 +1,267 @@
+/* C02 · 杂志编辑。正文和栏目用宋体，操作、时间和金额保留系统字体。 */
+:root:has(.theme-picker[data-theme="C02"]) {
+  --background: #faf8f2;
+  --surface: #faf8f2;
+  --surface-2: #f0ece3;
+  --foreground: #23211e;
+  --muted: #71695f;
+  --border: #ccc1ad;
+  --primary: #893622;
+  --primary-foreground: #fffaf2;
+  --success: #346654;
+  --danger: #aa3025;
+  --accent: #ad641f;
+  --paper-nav: #f3efe7;
+  --paper-type: Georgia, "Songti SC", STSong, "Noto Serif CJK SC", "Source Han Serif SC", SimSun, serif;
+  --paper-rule: 1px solid var(--foreground);
+  --paper-gap: clamp(16px, 2vw, 25px);
+  --radius-sm: 1px;
+  --radius-md: 1px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --shadow-card: 0 0 transparent;
+  --shadow-pop: 0 12px 32px -10px #281e153d;
+
+  @media (prefers-color-scheme: dark) {
+    --background: #1d1a18;
+    --surface: #24201d;
+    --surface-2: #322c27;
+    --foreground: #f4eddf;
+    --muted: #beb2a3;
+    --border: #51463d;
+    --primary: #f0a283;
+    --primary-foreground: #2b1711;
+    --success: #93cfb4;
+    --danger: #fc8b80;
+    --accent: #efb672;
+    --paper-nav: #211d1a;
+    --shadow-pop: 0 12px 32px -8px #0009;
+  }
+
+  /* 刊头与目录 */
+  .platform-nav { background: var(--paper-nav); }
+  .platform-nav > div:first-child > span {
+    font: bold 25px/1.2 var(--paper-type);
+    letter-spacing: -.045em;
+  }
+  .platform-nav :is(a, button[aria-haspopup]) { color: var(--muted); }
+  .platform-nav :is(a, button[aria-haspopup]):hover { color: var(--primary); }
+  .platform-nav a[aria-current] {
+    color: var(--primary);
+    box-shadow: inset 3px 0 var(--primary);
+    background: color-mix(in srgb, var(--primary) 8%, transparent);
+  }
+  @media (min-width: 768px) {
+    .platform-nav { width: clamp(178px, 16vw, 238px); }
+    .platform-nav > div:first-child { padding: 30px 24px; }
+    .platform-nav :is(a, button[aria-haspopup]) { padding-block: 11px; }
+    .platform-nav nav a { font: 17px/1.3 var(--paper-type); }
+  }
+
+  /* 首页 */
+  .home-banner {
+    background: transparent;
+    color: var(--foreground);
+    padding: 20px 0;
+    border-radius: 0;
+    min-height: 203px;
+  }
+  .banner-lake { display: none; }
+  .home-banner::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 66%;
+    background: url("./editorial.svg") right center / cover no-repeat;
+    mask-image: linear-gradient(90deg, transparent 3%, #0002 23%, #000 50%);
+  }
+  .home-banner { container-type: inline-size; }
+  .banner-date { color: var(--muted); letter-spacing: .09em; font-size: 13px; }
+  .banner-date svg { color: var(--primary); }
+  .home-banner h1 {
+    font: 700 clamp(32px, 4.8cqw, 60px)/1.2 var(--paper-type);
+    letter-spacing: -.04em;
+    margin-block: 15px 23px;
+    max-width: 62%;
+    text-shadow: 0 1px 8px var(--background);
+  }
+  .home-banner a {
+    border: 1px solid currentColor;
+    color: var(--foreground);
+    background: var(--background);
+    font-size: 13px;
+    box-shadow: none;
+  }
+  .home-banner a:first-child, .home-banner a:hover {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .home-banner a:first-child:hover { filter: brightness(1.1); }
+  .home-dashboard > :not(:last-child) { margin-block-end: var(--paper-gap); }
+  .home-dashboard > .grid, .home-dashboard > .grid > .grid { gap: var(--paper-gap); }
+  .home-panel, .finance-metrics > div, .finance-dashboard .ui-card, .data-sections > .ui-card,
+  .backup-panel, .notes-workspace > :is(section, article), .notes-tree {
+    border: 0;
+    border-top: var(--paper-rule);
+    border-radius: 0;
+    background: transparent;
+    padding: 15px 0 0;
+  }
+  .home-panel:hover { border-color: var(--primary); }
+  .home-panel :where(strong, .tracking-tight.tabular-nums) { font-family: var(--paper-type); }
+  .home-panel .home-heading { font: 700 22px/1.35 var(--paper-type); }
+  .home-panel .home-heading svg { color: var(--primary); }
+  .home-panel .home-heading + a { letter-spacing: .03em; }
+  .home-panel .bg-orange-400 { background: var(--accent); }
+  .home-panel .text-teal-600 { color: var(--success); }
+  .home-panel .text-orange-600 { color: var(--accent); }
+
+  /* 各页共用标题与操作 */
+  .module-title, .notes-heading h2, .notes-workspace article h1 {
+    font-family: var(--paper-type);
+    font-size: clamp(30px, 2.75vw, 42px);
+    font-weight: 700;
+    letter-spacing: -.035em;
+    line-height: 1.2;
+  }
+  .module-toolbar { border-bottom: var(--paper-rule); padding-bottom: 16px; align-items: center; }
+  .module-toolbar p { font-size: 13px; letter-spacing: .03em; }
+  .ui-card, .ledger-entry { border-radius: 0; }
+  .ui-card :where(h2,h3).font-semibold, .backup-panel h2, .ledger-entry h2, dialog h2 {
+    font-family: var(--paper-type);
+    font-size: 19px;
+    letter-spacing: -.015em;
+  }
+  .ui-button, .quick-task-button, .backup-panel .bg-primary, .moment-accent {
+    border-radius: 2px;
+    box-shadow: none;
+  }
+  .segmented {
+    border-radius: 0;
+    background: var(--surface-2);
+    padding: 3px;
+  }
+  .segmented > :is(a[aria-current],button[aria-pressed=true]) {
+    color: var(--primary);
+    background: var(--surface);
+    box-shadow: inset 0 -2px var(--primary);
+  }
+  dialog.bg-surface {
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px var(--border), var(--shadow-pop);
+    border-top: 3px solid var(--primary);
+  }
+  dialog.bg-surface::backdrop { background: #19130d61; }
+  .bg-primary.text-white, .aria-pressed\:text-white[aria-pressed=true], .aria-\[current\]\:text-white[aria-current] {
+    color: var(--primary-foreground);
+  }
+
+  /* Daily */
+  .calendar-toolbar { padding-bottom: 9px; }
+  .calendar-cell { border-radius: 0; }
+  .calendar-cell :where(span.tabular-nums):first-child { font-family: var(--paper-type); }
+  .calendar-cell.border-primary { box-shadow: inset 0 2px var(--primary); }
+  .week-toolbar .module-title { font-size: clamp(21px, 2.2vw, 32px); }
+  .day-toolbar {
+    border: 0;
+    border-bottom: var(--paper-rule);
+    background: transparent;
+    padding-inline: 0;
+    padding-bottom: 10px;
+  }
+  .day-toolbar h2, .task-panel h3 { font-family: var(--paper-type); }
+  .task-panel { border-radius: 0; border-top: 2px solid currentColor; }
+  .task-panel h3 { font-size: 17px; }
+  .task-panel:has(.text-success) { border-top-color: var(--success); }
+
+  /* Moments、Notes */
+  .moment-accent { background: var(--primary); color: var(--primary-foreground); }
+  .moment-row, .moment-card { border-radius: 0; }
+  .moment-card {
+    border-top: var(--paper-rule);
+    background: transparent;
+    padding-inline: 4px;
+  }
+  .moment-card.ring-1:not(.ring-4) { --tw-ring-color: transparent; }
+  .moment-card :is(h1,h2,h3,strong), .notes-workspace h3, .folder-title { font-family: var(--paper-type); }
+  .moment-card :where(p,li), .notes-workspace article :where(p,li) {
+    font-family: var(--paper-type);
+    line-height: 1.95;
+  }
+  .notes-tree .module-title { font-size: 26px; }
+  .notes-heading h2 { font-size: 25px; }
+  .notes-heading > span { background: transparent; padding: 0; }
+  .notes-workspace > article { padding-inline: clamp(0px, 2vw, 34px); }
+  .notes-workspace > section h3 { font-size: 18px; }
+  .notes-tree input { border: 1px solid var(--border); background: transparent; }
+
+  /* Finance、Library 和数据管理 */
+  .finance-dashboard {
+    --expense-1: #893622;
+    --expense-2: #346654;
+    --expense-3: #936027;
+    --expense-4: #485b68;
+    --expense-5: #794558;
+    --expense-6: #606638;
+    --expense-7: #a34e30;
+    --expense-8: #55483e;
+  }
+  .expense-tile {
+    border-radius: 1px;
+    background-image: none;
+    color: #fffaf2;
+    text-shadow: none;
+  }
+  .finance-workspace nav.segmented {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .finance-workspace nav.segmented a[aria-current] { background: transparent; }
+  .finance-dashboard, .finance-dashboard > :is(.grid,.flex), .data-sections { gap: var(--paper-gap); }
+  .finance-metrics b { font-family: var(--paper-type); }
+  .ledger-keys button { border-radius: 2px; }
+  .shelf-panel, .backup-panel > [aria-hidden] { background-image: none; }
+  .shelf-glow { display: none; }
+  .shelf-glow + div > div {
+    background: #b77636;
+    border-radius: 1px;
+    outline: 1px solid #fff7;
+    outline-offset: -6px;
+  }
+  .shelf-glow + div > div:nth-child(2) { background: #893622; }
+  .shelf-glow + div > div:last-child { background: #346654; }
+  .shelf-glow + div > div span { display: none; }
+  .shelf-tabs button { font-family: var(--paper-type); font-size: 17px; }
+  .shelf-tabs button > span { height: 2px; }
+  .shelf-dialog header { border-bottom: 1px solid var(--border); }
+  .backup-panel { padding-bottom: 10px; }
+
+  @media (max-width: 767px) {
+    .platform-nav + main { padding-top: 18px; }
+    .platform-nav a[aria-current] { box-shadow: inset 0 -2px var(--primary); }
+    .platform-nav > div:first-child > span { font-size: 22px; }
+    .module-title { font-size: 28px; }
+    .calendar-toolbar .module-title, .week-toolbar .module-title { font-size: 21px; }
+    .module-toolbar { padding-bottom: 11px; }
+    .home-banner { padding: 13px 0; min-height: 158px; }
+    .home-banner::before {
+      width: 75%;
+      background-position: 58% center;
+      mask-image: linear-gradient(90deg, transparent 6%, #0002 45%, #000 92%);
+    }
+    .home-banner h1 { max-width: 77%; font-size: clamp(24px, 7.2cqw, 38px); }
+    .home-banner a { font-size: 12px; padding-inline: 9px; }
+    .banner-date { font-size: 11px; letter-spacing: .02em; }
+    .home-dashboard > .grid { gap: 12px; }
+    .home-panel { padding-top: 11px; }
+    .home-panel .home-heading { font-size: 19px; }
+    .home-panel :where(.tracking-tight.tabular-nums) { font-family: inherit; }
+    .finance-metrics > div { padding-block: 10px; }
+    .notes-workspace > article { padding-inline: 0; }
+    dialog.shelf-dialog { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  }
+}

@@ -13,7 +13,7 @@ import { TaskTitle, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 
 export type SlotAction = {
-  action: "auto" | "add" | "edit" | "remove" | "toggle";
+  action: "auto" | "add" | "edit" | "remove" | "toggle" | "complete" | "reopen";
   taskId?: number;
   slotId?: number;
   quickId?: number;
@@ -33,23 +33,33 @@ function QuickTaskForm({ task, onSave, onCancel }: { task?: QuickTask; onSave: (
     <form className="flex w-full flex-wrap items-center gap-1 sm:gap-2" onSubmit={async e => {
       e.preventDefault();
       if (!title.trim() || busy) return;
+      const durationMin = Number(new FormData(e.currentTarget).get("durationMin"));
       setBusy(true);
       try {
-        await callApi("/quick-tasks", "POST", { action: task ? "rename" : "create", id: task?.id, title: title.trim(), mentions: links });
+        await callApi("/quick-tasks", "POST", { action: task ? "rename" : "create", id: task?.id, title: title.trim(), mentions: links, durationMin });
         onSave();
       } catch { /* 接口已提示 */ }
       finally { setBusy(false); }
     }}>
-      <input className={field + " flex-1"} maxLength={120} aria-label={task ? "编辑快捷任务名称" : "快捷任务名称"}
-        autoFocus {...input}
-        onKeyDown={e => {
-          if (e.key === "Escape" && !busy && !e.nativeEvent.isComposing) {
-            e.stopPropagation();
-            if (picker.panel) picker.close();
-            else onCancel?.();
-          }
-        }}/>
-      {picker.button}
+      <div className="flex min-w-0 flex-1 basis-full items-center gap-1 sm:basis-36">
+        <input className={field + " flex-1"} maxLength={120} aria-label={task ? "编辑常用任务名称" : "常用任务名称"}
+          autoFocus {...input}
+          onKeyDown={e => {
+            if (e.key === "Escape" && !busy && !e.nativeEvent.isComposing) {
+              e.stopPropagation();
+              if (picker.panel) picker.close();
+              else onCancel?.();
+            }
+          }}/>
+        {picker.button}
+      </div>
+      <label className="mr-auto flex items-center gap-1.5 text-xs text-muted">
+        时长
+        <input type="number" inputMode="numeric" name="durationMin" required readOnly={busy}
+          min={DEFAULT_MINUTES} max={DAY_MINUTES} defaultValue={task?.durationMin ?? DEFAULT_MINUTES}
+          className={field + " w-16 sm:w-20 text-center text-foreground tabular-nums"}/>
+        分钟
+      </label>
       <button className={primary} disabled={!title.trim() || busy}>{task ? "保存" : "创建"}</button>
       {onCancel && <button className={icon} type="button" disabled={busy} aria-label="取消编辑" onClick={onCancel}><X size={16}/></button>}
       {picker.panel && <div className="min-w-0 basis-full">{picker.panel}</div>}
@@ -65,8 +75,7 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
   return <section className="rounded-2xl border border-border/70 bg-surface p-3 shadow-card sm:px-4">
     <div className="flex items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <Zap className="size-4 text-primary"/>快捷任务
-        <span className="text-xs font-normal text-muted">每次 50 分钟</span>
+        <Zap className="size-4 text-primary"/>常用任务
       </h3>
       <button type="button" className="flex items-center gap-1 rounded-lg bg-primary/8 px-2 py-1.5 text-xs font-medium text-primary"
         onClick={() => { setEditing(undefined); setManage(!manage); }}>
@@ -86,9 +95,10 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
         }}/>
       ) : <div className="flex items-center gap-1 text-sm" key={q.id}>
         <span className="min-w-0 flex-1 wrap-anywhere"><TaskTitle task={q}/></span>
-        <button type="button" className={icon} aria-label={"重命名 " + q.title}
+        <span className="shrink-0 text-xs text-muted tabular-nums">{q.durationMin} 分钟</span>
+        <button type="button" className={icon} aria-label={"编辑常用任务 " + q.title}
           onClick={() => setEditing(q.id)}><Pencil size={15}/></button>
-        <DeleteAction className={icon} aria-label={"删除快捷任务 " + q.title} subject={q.title} heading="删除快捷任务？"
+        <DeleteAction className={icon} aria-label={"删除常用任务 " + q.title} subject={q.title} heading="删除常用任务？"
           description="已经创建的任务和时间段都会保留。" onDelete={async () => {
             await callApi("/quick-tasks", "POST", { action: "delete", id: q.id }, { inlineError: true });
             router.refresh();
@@ -108,17 +118,20 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
             <span className="line-clamp-2 min-w-0 wrap-anywhere"><TaskTitle task={q}/></span>
             <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>
           </span>
-          <span className="mt-auto text-xs text-muted tabular-nums">{slots.length ? `${total} 分 · 完成 ${count}/${slots.length}` : "安排下一段"}</span>
+          <span className="mt-auto flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
+            <span className="font-medium text-primary">{q.durationMin} 分钟/次</span>
+            {slots.length > 0 && <span>今日 {total} 分 · 完成 {count}/{slots.length}</span>}
+          </span>
         </div>;
       })}
     </div>}
   </section>;
 }
 
-export function SlotForm({ task, date, change, saving }: Controls & { task: ScheduledTask; date: string }) {
+export function SlotForm({ task, date, change, saving, defaultMinutes }: Controls & { task: ScheduledTask; date: string; defaultMinutes: number }) {
   const [edit, setEdit] = useState<TaskSlot>();
   const slots = task.plannedDate === date ? task.slots : [];
-  return <div className="mt-2 space-y-2 border-t border-border pt-2 text-sm lg:hidden"
+  return <div className="relative mt-2 space-y-2 border-t border-border pt-2 text-sm lg:hidden"
     onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}>
     {slots.map((s,i) => <div key={s.id} className="flex items-center gap-1">
       <button type="button" disabled={saving} aria-label={`切换第${i+1}段完成状态`} aria-pressed={s.done}
@@ -150,7 +163,7 @@ export function SlotForm({ task, date, change, saving }: Controls & { task: Sche
       </label>
       <label className="grid w-16 gap-1 text-xs text-muted">分钟
         <input type="number" className={field + " w-full text-foreground"} min={STEP} max={DAY_MINUTES} name="minutes"
-          required defaultValue={edit?.durationMin ?? DEFAULT_MINUTES}/>
+          required defaultValue={edit?.durationMin ?? defaultMinutes}/>
       </label>
       <button type="submit" disabled={saving} className={primary}>{edit ? "保存" : slots.length ? "追加" : "安排"}</button>
       {edit && <button type="button" className={icon} onClick={() => setEdit(undefined)}>取消</button>}

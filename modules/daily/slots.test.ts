@@ -5,18 +5,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import Database from "better-sqlite3";
-import { nextSlot } from "./slots";
+import { nextSlot, slotDrop } from "./slots";
 import { arrange } from "./week-layout";
 
-test("快捷排期按 15 分钟向上对齐，遇到冲突压缩，跳过过短空档，不跨天", () => {
+test("自动安排整段 30 分钟，与前后任务各留至少 10 分钟，不跨天", () => {
   const at = 11 * 60 + 23;
   const noon = { scheduledStart: 720, durationMin: 60 };
-  assert.deepEqual(nextSlot(at, []), { scheduledStart: 690, durationMin: 50 });
-  assert.deepEqual(nextSlot(at, [noon]), { scheduledStart: 690, durationMin: 30 });
-  assert.deepEqual(nextSlot(690, [{ ...noon, scheduledStart:705 }]), { scheduledStart:690, durationMin:15 });
-  assert.deepEqual(nextSlot(at, [noon, { scheduledStart: 695, durationMin: 60 }]), { scheduledStart:780, durationMin:50 });
-  assert.deepEqual(nextSlot(1425, []), { scheduledStart:1425, durationMin:15 });
-  assert.equal(nextSlot(1426, []), null);
+  const plan = (scheduledStart: number) => ({ scheduledStart, durationMin: 30 });
+  assert.deepEqual(nextSlot(at, [plan(759)], 60), { scheduledStart: 799, durationMin: 60 });
+  assert.deepEqual(nextSlot(at, []), plan(690));
+  assert.deepEqual(nextSlot(at, [noon]), plan(790));
+  assert.deepEqual(nextSlot(at, [plan(730)]), plan(690));
+  assert.deepEqual(nextSlot(at, [plan(729)]), plan(769));
+  assert.deepEqual(nextSlot(at, [plan(770), plan(690)]), plan(730));
+  assert.deepEqual(nextSlot(at, [plan(690), plan(769)]), plan(809));
+  assert.deepEqual(nextSlot(at, [noon, { scheduledStart: 695, durationMin: 60 }]), plan(790));
+  assert.deepEqual(nextSlot(1410, []), plan(1410));
+  assert.equal(nextSlot(1411, []), null);
+  assert.equal(nextSlot(1380, [plan(1380)]), null);
 });
 
 test("多段迁移、账号隔离、完成状态和每日模板", async t => {
@@ -27,6 +33,8 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
     CREATE TABLE daily_tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT,
       status TEXT DEFAULT 'todo', planned_date TEXT, scheduled_start INTEGER, duration_min INTEGER DEFAULT 30,
       done_at INTEGER, sort_order INTEGER DEFAULT 0, created_at INTEGER);
+    CREATE TABLE daily_quick_tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL);
+    INSERT INTO daily_quick_tasks VALUES (99, 2, '旧任务');
     INSERT INTO daily_tasks VALUES (1,1,'读书','done','2026-04-01',540,30,1234,0,1234);`);
   old.close();
   for (let i=0; i<2; i++) execFileSync(process.execPath, ["--import", "tsx", "scripts/migrate-slots.ts"]);
@@ -34,6 +42,7 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
   const { db } = await import("@/core/db/client");
   t.after(() => { db.$client.close(); rmSync(dir, { recursive: true, force: true }); });
   const { listDayTasks, updateTask, calendarRange, deleteTask } = await import("./data");
+  assert.equal(db.$client.prepare("SELECT duration_min FROM daily_quick_tasks WHERE id=99").pluck().get(), 30);
   const { changeSlot, manageTemplate } = await import("./schedule");
   const date = "2026-04-01";
   const read = () => listDayTasks(1,date)[0];
@@ -52,9 +61,27 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
   assert.equal(read().status,"done");
   updateTask(1,1,{status:"todo"});
   assert.deepEqual(read().slots.map(s=>s.done),[false,false]);
+  const original = read().slots;
+  const drop = (index: number, target: string) => {
+    const slot = read().slots[index];
+    const rule = slotDrop(target, slot.done);
+    if (rule) changeSlot(1, { taskId: 1, date, slotId: slot.id, action: rule.action });
+  };
+  drop(0, "group-done");
+  drop(0, "group-done");
+  drop(1, "task-list");
+  assert.deepEqual(read().slots, [{ ...original[0], done: true }, original[1]]);
+  assert.equal(read().status, "todo");
+  drop(1, "group-done");
+  assert.equal(read().status, "done");
+  assert.equal(read().slots.length, 2);
+  drop(0, "group-scheduled");
+  drop(1, "group-scheduled");
+  assert.deepEqual(read().slots, original);
+  assert.equal(read().status, "todo");
   changeSlot(1,{ ...add, slotId, action:"edit", scheduledStart:900, durationMin:35 });
   assert.equal(read().slots[1].durationMin,35);
-  changeSlot(1,{ ...add, slotId, action:"remove" });
+  drop(1, "group-todo");
   assert.equal(read().slots.length,1);
   updateTask(1,1,{status:"done"});
   assert.equal(read().slots[0].done,true);
@@ -63,19 +90,29 @@ test("多段迁移、账号隔离、完成状态和每日模板", async t => {
   t.mock.timers.enable({apis:["Date"],now:new Date(2026,3,1,11,23)});
   const template = manageTemplate(1,{action:"create",title:"经济学"});
   assert.ok(typeof template !== "number");
+  assert.equal(template.durationMin, 30);
+  const edit = { action: "rename", id: template.id, title: template.title };
+  for (const durationMin of [29, 30.5, 1441, "45", null])
+    assert.throws(() => manageTemplate(1, { ...edit, durationMin }), /时长/);
   const auto = {action:"auto",date,quickId:template.id};
   assert.throws(() => changeSlot(2,auto));
   const a = changeSlot(1,auto);
   assert.equal(a.slot?.scheduledStart,690);
   updateTask(1,a.taskId,{status:"done"});
+  manageTemplate(1, { ...edit, durationMin: 55 });
   const b = changeSlot(1,auto);
   assert.equal(a.taskId,b.taskId);
-  assert.equal(b.slot?.scheduledStart,750);
+  assert.equal(b.slot?.scheduledStart,730);
+  assert.deepEqual(read().slots.map(s => s.durationMin), [30, 55]);
+  manageTemplate(1, { ...edit, durationMin: 45 });
+  const c = changeSlot(1, { action: "auto", date, taskId: a.taskId });
+  assert.equal(c.slot?.scheduledStart,795);
+  assert.deepEqual(read().slots.map(s => s.durationMin), [30, 55, 45]);
   assert.equal(read().status,"todo");
   t.mock.timers.tick(86400000);
   assert.notEqual(changeSlot(1,{ ...auto,date:"2026-04-02" }).taskId,a.taskId);
   assert.equal(listDayTasks(1,"2026-04-02").length,1);
   manageTemplate(1,{action:"delete",id:template.id});
   assert.equal(read().quickId,null);
-  assert.equal(read().slots.length,2);
+  assert.equal(read().slots.length,3);
 });

@@ -10,7 +10,6 @@ import {
   useDroppable,
   useSensor,
   useSensors,
-  type CollisionDetection,
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
@@ -27,7 +26,7 @@ import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, t
 import type { MemoEntry } from "../data";
 import type { QuickTask, TaskSlot } from "../schema";
 import type { ScheduledTask as Task } from "../schedule";
-import { DEFAULT_MINUTES, progress } from "../slots";
+import { DEFAULT_MINUTES, progress, slotDrop } from "../slots";
 import { QuickBar, SlotForm, type SlotAction } from "./task-slots";
 import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
@@ -36,16 +35,8 @@ import { TaskTitle } from "./task-title";
 import { AddTaskForm } from "./tasks";
 import { PX_PER_MIN, snap, Timeline, TIMELINE_ID } from "./timeline";
 
-const LIST_ID = "task-list";
 type Tone = "todo" | "scheduled" | "done";
 const groupId = (tone: Tone) => `group-${tone}`;
-
-/** 指针下同时有分组面板和外层任务区时，优先分组面板 */
-const collision: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
-  const group = hits.find((h) => String(h.id).startsWith("group-"));
-  return group ? [group] : hits;
-};
 
 type DragState = { slotId?: number; taskId: number; from: "list" | "timeline"; grabOffset: number } | null;
 
@@ -129,7 +120,9 @@ export function DayBoard({
     update(t.id, { status: "done", ...(t.plannedDate !== null && t.plannedDate < date ? { plannedDate: date } : {}) });
 
   const act = (fn: () => Promise<unknown>) => fn().then(() => router.refresh(), () => router.refresh());
+  const defaultMinutes = (task: Task) => shortcuts.find(q => q.id === task.quickId)?.durationMin ?? DEFAULT_MINUTES;
   const actions: TileActions = {
+    defaultMinutes,
     change,
     saving,
     toggle: (t) => (t.status === "done" ? update(t.id, { status: "todo" }) : markDone(t)),
@@ -154,12 +147,13 @@ export function DayBoard({
   }
 
   function onDragStart(e: DragStartEvent) {
-    const data = e.active.data.current as { taskId: number; from: "list" | "timeline" };
+    const data = e.active.data.current as Omit<NonNullable<DragState>, "grabOffset">;
     const ev = e.activatorEvent as PointerEvent | TouchEvent;
     pointerY.current = "touches" in ev ? ev.touches[0].clientY : ev.clientY;
     // 从时刻表拖：保持手指在块上的相对位置；从列表拖：块的上沿放在指针上方一点
+    const source = tasks.find(t => t.id === data.taskId);
     const grabOffset =
-      data.from === "timeline" ? pointerY.current - (e.active.rect.current.initial?.top ?? pointerY.current) : DEFAULT_MINUTES * PX_PER_MIN / 2;
+      data.from === "timeline" ? pointerY.current - (e.active.rect.current.initial?.top ?? pointerY.current) : (source ? defaultMinutes(source) : DEFAULT_MINUTES) * PX_PER_MIN / 2;
     setDrag({ ...data, grabOffset });
     window.addEventListener("pointermove", trackPointer);
     window.addEventListener("touchmove", trackPointer);
@@ -170,7 +164,7 @@ export function DayBoard({
     const task = tasks.find((t) => t.id === taskId);
     if (!inner || !task || !drag) return null;
     const raw = (pointerY.current - drag.grabOffset - inner.getBoundingClientRect().top) / PX_PER_MIN;
-    const duration = task.slots.find(s => s.id === drag.slotId)?.durationMin ?? DEFAULT_MINUTES;
+    const duration = task.slots.find(s => s.id === drag.slotId)?.durationMin ?? defaultMinutes(task);
     return { start: Math.min(Math.max(snap(raw), 0), DAY_MINUTES - duration), duration };
   }
 
@@ -189,7 +183,10 @@ export function DayBoard({
   /** 拖着的任务能不能放进某个分组，以及松手后会发生什么 */
   function dropRule(tone: Tone, t: Task | undefined): string | null {
     if (!t) return null;
-    if (drag?.slotId) return "松开：移除此时间段";
+    if (drag?.slotId != null) {
+      const slot = t.slots.find(s => s.id === drag.slotId);
+      return slot ? slotDrop(groupId(tone), slot.done)?.hint ?? null : null;
+    }
     if (tone === "todo" && t.slots.length > 1 && t.plannedDate === date) return "松开：移除全部时间段";
     const isDone = t.status === "done";
     const onThisTimeline = t.plannedDate === date && t.scheduledStart !== null;
@@ -206,8 +203,10 @@ export function DayBoard({
         const slot = slotFor(drag.taskId);
         if (slot) void change({ action: drag.slotId ? "edit" : "add", taskId: task.id, slotId: drag.slotId,
           scheduledStart: slot.start, durationMin: slot.duration });
-      } else if (drag.slotId && over) {
-        void change({ action: "remove", taskId: task.id, slotId: drag.slotId });
+      } else if (drag.slotId != null) {
+        const slot = task.slots.find(s => s.id === drag.slotId);
+        const drop = slot && slotDrop(over, slot.done);
+        if (drop) void change({ action: drop.action, taskId: task.id, slotId: drag.slotId });
       } else if (over === groupId("done") && dropRule("done", task)) {
         markDone(task);
       } else if (over === groupId("todo") && dropRule("todo", task)) {
@@ -249,7 +248,7 @@ export function DayBoard({
 
   return (
     <TaskEditor>
-    <DndContext id={dndId} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
+    <DndContext id={dndId} sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={endDrag}>
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
           <div className="grid grid-cols-2 gap-2 sm:gap-3">
@@ -269,7 +268,7 @@ export function DayBoard({
                 <Clock className="size-5" />
               </button>
             </div>
-            <span className="hidden text-xs text-muted lg:block">拖入时刻表安排时间，再拖一次追加一段 →</span>
+            <span className="hidden text-xs text-muted lg:block">{isToday ? "点击任务自动安排，拖入时刻表手动安排" : "拖入时刻表安排时间，再拖一次追加一段 →"}</span>
           </div>
 
           {isToday && <QuickBar shortcuts={shortcuts} tasks={tasks.filter(t => t.plannedDate === date)} change={change} saving={saving}/>}
@@ -279,11 +278,11 @@ export function DayBoard({
               action: "remove", taskId: notice.slot!.taskId, slotId: notice.slot!.id,
             })}>撤销此段</button>}
           </div>}
-          <TaskZone>
+          <div className="space-y-4">
             <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, drag, actions }} />
-            <Group tone="scheduled" title="已安排" tasks={scheduled} empty="把任务拖进时刻表，它就会出现在这里" dropHint={dropRule("scheduled", dragging)} {...{ date, drag, actions }} />
+            <Group tone="scheduled" title="已安排" tasks={scheduled} empty={isToday ? "点击任务或拖入时刻表即可安排" : "把任务拖进时刻表，它就会出现在这里"} dropHint={dropRule("scheduled", dragging)} {...{ date, drag, actions }} />
             <Group tone="done" title="已完成" tasks={done} empty="把任务拖到这里，或点任务左上角的圆圈" collapsible dropHint={dropRule("done", dragging)} {...{ date, drag, actions }} />
-          </TaskZone>
+          </div>
         </div>
 
         <div className="lg:sticky lg:top-6 lg:self-start">
@@ -312,10 +311,10 @@ export function DayBoard({
             {drag?.from === "timeline" ? (
               <div className="rounded-xl border-l-[3px] border-primary bg-primary px-2.5 py-1.5 text-xs text-primary-foreground shadow-pop">
                 <p className="truncate font-medium">{dragging.title}</p>
-                <p className="opacity-80">{preview ? `${formatMinutes(preview.start)} – ${formatMinutes(preview.start + preview.duration)}` : "松开移出时刻表"}</p>
+                <p className="opacity-80">{preview ? `${formatMinutes(preview.start)} – ${formatMinutes(preview.start + preview.duration)}` : "拖到目标分组"}</p>
               </div>
             ) : (
-              <TileView task={dragging} date={date} overlay />
+              <TileView task={dragging} date={date} minutes={defaultMinutes(dragging)} overlay />
             )}
           </motion.div>
         )}
@@ -339,17 +338,8 @@ function Stat({ label, value, progress }: { label: string; value: string; progre
   );
 }
 
-/** 左侧任务区：兜底的放置区（时刻表的块拖到分组之间的空隙也算移出时刻表）；具体放到哪个分组由分组面板处理 */
-function TaskZone({ children }: { children: ReactNode }) {
-  const { setNodeRef } = useDroppable({ id: LIST_ID });
-  return (
-    <div ref={setNodeRef} className="space-y-4">
-      {children}
-    </div>
-  );
-}
-
 type TileActions = {
+  defaultMinutes: (task: Task) => number;
   change: (input: SlotAction) => Promise<void>;
   saving: boolean;
   toggle: (t: Task) => void;
@@ -488,13 +478,13 @@ function DraggableTile({ task, date, hidden, actions }: { task: Task; date: stri
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `task-${task.id}`, data: { taskId: task.id, from: "list" } });
   return (
     <div ref={setNodeRef} {...listeners} {...attributes} className={cn("h-full outline-none", hidden && "opacity-30")}>
-      <TileView task={task} date={date} actions={actions} />
+      <TileView task={task} date={date} minutes={actions.defaultMinutes(task)} actions={actions} />
     </div>
   );
 }
 
 /** 任务方块 */
-function TileView({ task, date, actions, overlay }: { task: Task; date: string; actions?: TileActions; overlay?: boolean }) {
+function TileView({ task, date, actions, overlay, minutes }: { task: Task; minutes: number; date: string; actions?: TileActions; overlay?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const done = task.status === "done";
   const { count, total } = progress(task.slots);
@@ -509,6 +499,15 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
         overlay && "rotate-0 border-primary/50 shadow-pop",
       )}
     >
+      {actions && !done && date === today() && (
+        <button
+          type="button"
+          aria-label={`自动安排下一段：${task.title}`}
+          disabled={actions.saving}
+          onClick={() => void actions.change({ action: "auto", taskId: task.id })}
+          className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing"
+        />
+      )}
       <div className="flex items-start gap-2 max-lg:items-center">
         <button
           type="button"
@@ -517,7 +516,7 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
           onTouchStart={(e) => e.stopPropagation()}
           onClick={() => actions?.toggle(task)}
           className={cn(
-            "flex size-6 lg:mt-0.5 lg:size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
+            "relative flex size-6 lg:mt-0.5 lg:size-5 shrink-0 items-center justify-center rounded-full border-2 transition",
             done ? "border-success bg-success text-white" : "border-border hover:border-primary hover:bg-primary/10",
           )}
         >
@@ -539,7 +538,7 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
             onMouseDown={(e) => e.stopPropagation()}
             onTouchStart={(e) => e.stopPropagation()}
             onClick={() => setExpanded(!expanded)}
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted aria-expanded:bg-primary/10 aria-expanded:text-primary lg:hidden">
+            className="relative grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-muted aria-expanded:bg-primary/10 aria-expanded:text-primary lg:hidden">
             <Ellipsis size={18} />
           </button>
         )}
@@ -554,11 +553,11 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
           </span>
         )}
         {carried && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">顺延</span>}
-        {!onTimeline && !done && <span className="text-muted">{DEFAULT_MINUTES} 分</span>}
+        {!onTimeline && !done && <span className="text-muted">{minutes} 分</span>}
       </div>
 
       {expanded && actions && (
-        <SlotForm task={task} date={date} change={actions.change} saving={actions.saving} />
+        <SlotForm task={task} date={date} defaultMinutes={minutes} change={actions.change} saving={actions.saving} />
       )}
       {/* 桌面悬停显示，小屏点更多操作展开。 */}
       {actions && !done && (
@@ -566,7 +565,7 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
           onMouseDown={(e) => e.stopPropagation()}
           onTouchStart={(e) => e.stopPropagation()}
           className={cn(
-            "mt-2 justify-between lg:absolute lg:right-2 lg:bottom-2 lg:mt-0 lg:flex lg:gap-0.5 lg:rounded-xl lg:border lg:border-border lg:bg-surface/95 lg:p-0.5 lg:opacity-0 lg:shadow-sm lg:backdrop-blur lg:transition lg:group-hover:opacity-100 lg:focus-within:opacity-100",
+            "relative mt-2 justify-between lg:absolute lg:right-2 lg:bottom-2 lg:mt-0 lg:flex lg:gap-0.5 lg:rounded-xl lg:border lg:border-border lg:bg-surface/95 lg:p-0.5 lg:opacity-0 lg:shadow-sm lg:backdrop-blur lg:transition lg:group-hover:opacity-100 lg:focus-within:opacity-100",
             expanded ? "flex" : "hidden",
           )}
         >

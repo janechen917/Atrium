@@ -135,6 +135,23 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   assert.equal((await get(second)).status, 404);
   assert.equal((await imageUsage(1)).original, png.length);
   assert(JSON.stringify(personalExport(1, "moments")).includes(createHash("sha256").update(png).digest("hex")));
+  // 同一条带图的 Moment 归档后，Notes 导出只应包含归档内容和本账号的目录。
+  const { manage } = await import("../notes/data");
+  const root = manage(1, { action: "create", name: "课程", parentId: null })!;
+  const section = manage(1, { action: "create", name: "第一章", parentId: root.id })!;
+  assert.equal((await patch({ title: "第一课", folderId: section.id })).status, 200);
+  const exported = personalExport(1, "notes");
+  assert("notes" in exported);
+  assert.equal(exported.notes.length, 1);
+  assert.equal(exported.notes[0].title, "第一课");
+  assert.equal(exported.notes[0].content, "图文");
+  assert.equal(exported.notes[0].folderId, section.id);
+  assert.equal(exported.notes[0].images[0].sha256, createHash("sha256").update(png).digest("hex"));
+  assert.equal(exported.folders.find(f => f.id === section.id)?.parentId, root.id);
+  const other = personalExport(2, "notes");
+  assert("notes" in other);
+  assert.deepEqual(other.notes, []);
+  assert.deepEqual(other.folders, []);
   const { body, bytes } = await prepareDownload(user);
   const zip = Buffer.from(await new Response(body).arrayBuffer());
   assert.equal(bytes, zip.length);
@@ -144,6 +161,9 @@ test("Moments 原图分块上传、账号隔离、编辑、回收和 ZIP 恢复"
   const originals = restored.prepare("SELECT path FROM daily_memo_images").pluck().all() as string[];
   assert.equal(originals.length, 1);
   assert.deepEqual(readFileSync(join(dir, "restore/uploads", originals[0])), png);
+  assert.deepEqual(restored.prepare(`SELECT m.title, m.content, f.name FROM daily_memos m
+    JOIN notes_folders f ON f.id=m.folder_id WHERE m.id=?`).get(entry.id),
+    { title: "第一课", content: "图文", name: "第一章" });
   restored.close();
   const cleanupPath = join(dir, "uploads", originals[0]);
   await call("DELETE", "memos/" + entry.id);

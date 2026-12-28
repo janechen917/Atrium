@@ -16,6 +16,7 @@ export const quickTasks = sqliteTable("daily_quick_tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   title: text("title").notNull(),
+  durationMin: integer("duration_min").notNull().default(30),
 });
 
 /** 任务：plannedDate 为 null 表示在任务池里，有日期表示排进了那天的计划 */

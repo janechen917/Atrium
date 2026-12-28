@@ -252,15 +252,18 @@ export function Breakdown({ report: r, open }: { report: ActivitySummary; open: 
   const [active, setActive] = useState(0);
   const sum = r.monthly.expense;
   const groups = r.groups.filter((item) => item.value > 0);
-  const g = groups[active] ?? groups[0];
+  const selected = groups[active] ? active : 0;
+  const g = groups[selected];
+  // 按支出排名使用主题色，未指定调色板时沿用分类原色。
+  const colors = groups.map(({ category }, i) => `var(--expense-${i % 8 + 1}, ${category.color})`);
   const share = (value: number) => (value / sum < 0.001 ? "<0.1%" : ((value / sum) * 100).toFixed(1) + "%");
   const tiles = ring ? [] : treemap(groups.map((item) => item.value));
   const slices: string[] = [];
   let offset = 0;
-  for (const { value, category } of groups) {
+  for (const [i, { value }] of groups.entries()) {
     const start = offset;
     offset += value;
-    slices.push(category.color + " " + (100 * start) / sum + "% " + (100 * offset) / sum + "%");
+    slices.push(colors[i] + " " + (100 * start) / sum + "% " + (100 * offset) / sum + "%");
   }
   return (
     <Card className="min-w-0">
@@ -291,9 +294,9 @@ export function Breakdown({ report: r, open }: { report: ActivitySummary; open: 
                   <span
                     className={cn(
                       styles.tile,
-                      "flex size-full flex-col items-center justify-center overflow-hidden rounded-[10px] text-xs text-white"
+                      "expense-tile flex size-full flex-col items-center justify-center overflow-hidden rounded-[10px] text-xs text-white"
                     )}
-                    style={{ backgroundColor: category.color }}
+                    style={{ backgroundColor: colors[i] }}
                   >
                     <span className={cn(styles.tileName, "max-w-full truncate px-0.5 font-medium")}>
                       {category.name}
@@ -305,7 +308,7 @@ export function Breakdown({ report: r, open }: { report: ActivitySummary; open: 
             })}
           </div>
           <div className="mt-2 flex items-center gap-2 text-xs tabular-nums">
-            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: g.category.color }} />
+            <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: colors[selected] }} />
             <span className="truncate">{g.category.name}</span>
             <b className="ml-auto">{money(g.value)}</b>
             <span className="text-muted">{share(g.value)}</span>
@@ -333,7 +336,7 @@ export function Breakdown({ report: r, open }: { report: ActivitySummary; open: 
                 onClick={() => open({ group: c.id })}
                 className="flex w-full items-center gap-2 rounded-lg px-1 py-2 text-sm hover:bg-surface-2"
               >
-                <span className="size-2 shrink-0 rounded-full" style={{ background: c.color }} />
+                <span className="size-2 shrink-0 rounded-full" style={{ background: colors[i] }} />
                 <span className="truncate">{c.name}</span>
                 <span className="ml-auto text-xs tabular-nums">{money(value)}</span>
                 <span className="w-11 shrink-0 text-right text-xs tabular-nums text-muted">

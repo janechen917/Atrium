@@ -270,7 +270,7 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
     const renamed = await (await call("PATCH", path, { title: "沙丘一", updatedAt: book.updatedAt })).json();
     assert.equal(listDayTasks(1, day)[0].title, "阅读 @沙丘一");
     assert.equal(templates(1)[0].title, "阅读 @沙丘一");
-    await t.test("快捷任务首次排期复制作品，追加时保留当天修改，删除模板不影响历史任务", async sub => {
+    await t.test("常用任务首次排期复制作品，追加时保留当天修改，删除模板不影响历史任务", async sub => {
       sub.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 27, 9, 0) });
       const { changeSlot } = await import("../daily/schedule");
       const auto = { action: "auto", date: "2026-12-27", quickId: quick.id };
