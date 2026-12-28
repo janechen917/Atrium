@@ -5,7 +5,7 @@ import { pathName } from "../notes/model";
 import { hasMentions, saveMentions, withMentions, withTaskMentions, type Mention } from "@/core/data/mentions";
 // 数据访问层：页面（服务端组件）和接口（api.ts）共用这些函数。
 // 规则：每个函数第一个参数都是 userId，所有查询都带上 user_id 条件。
-import { and, asc, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/core/db/client";
 import { linkImages, withImages } from "./images";
 import type { MemoImage } from "./image-model";
@@ -14,6 +14,13 @@ import { monthGrid, today } from "./date";
 import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task, type TaskSlot } from "./schema";
 
 // ───────────────────────── 任务 ─────────────────────────
+
+// 按安排日期编号，包含尚未完成的日任务。使用 daily_quick_day 索引跨月计数。
+const occurrence = sql<number | null>`case when daily_tasks.quick_id is not null then (
+  select count(*) from daily_tasks as previous
+  where previous.user_id = daily_tasks.user_id and previous.quick_id = daily_tasks.quick_id
+    and previous.planned_date <= daily_tasks.planned_date
+) end`;
 
 /** 任务池：还没排进任何一天的未完成任务 */
 export function listInbox(userId: number) {
@@ -40,7 +47,7 @@ export function listDayTasks(userId: number, date: string) {
         )
       : eq(dailyTasks.plannedDate, date);
   return withSlots(userId, withTaskMentions(db.$client, userId, db
-    .select()
+    .select({ ...getTableColumns(dailyTasks), occurrence })
     .from(dailyTasks)
     .where(and(eq(dailyTasks.userId, userId), planned))
     .orderBy(asc(dailyTasks.status), asc(dailyTasks.plannedDate), asc(dailyTasks.sortOrder), asc(dailyTasks.id))
@@ -377,6 +384,7 @@ export function getDayActivity(userId: number, date: string) {
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
 export type CalendarTask = {
+  occurrence?: number | null;
   slots?: TaskSlot[];
   mentions?: Mention[];
   id: number;
@@ -398,6 +406,7 @@ export function calendarRange(userId: number, first: string, last: string) {
 
   const tasks = db
     .select({
+      occurrence,
       id: dailyTasks.id,
       title: dailyTasks.title,
       status: dailyTasks.status,

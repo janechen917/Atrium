@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { Mention } from "@/core/data/mentions";
 import { useMentionInput } from "./mentions";
 
-export type LinkedTitle = { title: string; mentions?: Mention[] };
+export type LinkedTitle = { occurrence?: number | null; title: string; mentions?: Mention[] };
 export type AddTask = (title: string, mentions: Mention[]) => Promise<unknown>;
 
 export function useTaskTitle(busy: boolean, initial?: LinkedTitle) {
@@ -32,7 +32,10 @@ export function useTaskTitle(busy: boolean, initial?: LinkedTitle) {
 }
 
 export function TaskTitle({ task }: { task: LinkedTitle }) {
-  return <LinkedText text={task.title} mentions={task.mentions} />;
+  return <>
+    {task.occurrence != null && <span className="mr-1.5 shrink-0 whitespace-nowrap text-[0.86em] font-medium tabular-nums opacity-75">第 {task.occurrence} 次</span>}
+    <LinkedText text={task.title} mentions={task.mentions} />
+  </>;
 }
 
 export function LinkedText({ text, mentions }: { text: string; mentions?: Mention[] }) {

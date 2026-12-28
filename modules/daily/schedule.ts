@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray } from "drizzle-orm";
 import { saveMentions, withTaskMentions } from "@/core/data/mentions";
 import { db } from "@/core/db/client";
 import { DAY_MINUTES, isDateString, nowMinute, today } from "./date";
@@ -23,7 +23,10 @@ export function withSlots<T extends { id: number }>(userId: number, rows: T[]) {
 }
 
 export function templates(userId: number) {
-  const rows = db.select().from(quick).where(eq(quick.userId, userId)).orderBy(asc(quick.id)).all();
+  // 每天只有一条关联任务。直接按完成状态统计，撤销或删除后也能同步更新。
+  const rows = db.select({ ...getTableColumns(quick), completedCount: count(tasks.id) })
+    .from(quick).leftJoin(tasks, and(eq(tasks.userId, userId), eq(tasks.quickId, quick.id), eq(tasks.status, "done")))
+    .where(eq(quick.userId, userId)).groupBy(quick.id).orderBy(asc(quick.id)).all();
   return withTaskMentions(db.$client, userId, rows, true, "quick");
 }
 
@@ -34,6 +37,12 @@ function id(value: unknown) {
 
 export function manageTemplate(userId: number, input: Record<string, unknown>) {
   const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (input.action === "finish" || input.action === "resume") {
+    const row = db.update(quick).set({ finishedAt: input.action === "finish" ? new Date() : null })
+      .where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).returning().get();
+    if (!row) throw new ScheduleError("找不到常用任务");
+    return row;
+  }
   if (input.action === "delete") {
     // 外键 SET NULL 保留已有任务及时间段。
     return db.delete(quick).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).run().changes;
@@ -102,18 +111,22 @@ export function changeSlot(userId: number, input: Record<string, unknown>) {
     const where = and(eq(tasks.userId, userId), eq(tasks.plannedDate, date));
     let task: Task | undefined;
     let durationMin = DEFAULT_MINUTES;
-    if (auto && input.quickId !== undefined) {
+    if (action === "plan" || (auto && input.quickId !== undefined)) {
       const quickId = id(input.quickId);
       const template = tx.select().from(quick).where(and(eq(quick.id, quickId), eq(quick.userId, userId))).get();
       if (!template) throw new ScheduleError("找不到常用任务");
+      if (template.finishedAt) throw new ScheduleError("常用任务已完结，请先在管理中恢复");
       durationMin = template.durationMin;
       task = tx.select().from(tasks).where(and(where, eq(tasks.quickId, quickId))).get();
+      const existed = !!task;
       // 仅在当天首次排期时复制关联，后续追加时间段保留当天任务自己的编辑。
       if (!task) {
         const [linked] = withTaskMentions(db.$client, userId, [template], false, "quick");
         task = tx.insert(tasks).values({ userId, quickId, plannedDate: date, title: linked.title, durationMin }).returning().get();
         saveMentions(db.$client, userId, task.id, task.title, linked.mentions, "task");
       }
+      // 补记和预先规划只添加日任务，重复提交保留原有安排及完成状态。
+      if (action === "plan") return { taskId: task.id, existed, slot: undefined };
     } else {
       const scope = and(eq(tasks.id, id(input.taskId)), eq(tasks.userId, userId));
       task = tx.select().from(tasks).where(scope).get();

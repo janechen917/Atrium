@@ -16,6 +16,7 @@ export const quickTasks = sqliteTable("daily_quick_tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   userId: userId(),
   title: text("title").notNull(),
+  finishedAt: timestamp("finished_at"),
   durationMin: integer("duration_min").notNull().default(30),
 });
 
@@ -49,7 +50,7 @@ export const taskSlots = sqliteTable("daily_task_slots", {
 }, t => [index("daily_slot_task").on(t.taskId, t.scheduledStart)]);
 
 export type TaskSlot = typeof taskSlots.$inferSelect;
-export type QuickTask = typeof quickTasks.$inferSelect & { mentions: import("@/core/data/mentions").Mention[] };
+export type QuickTask = typeof quickTasks.$inferSelect & { completedCount: number; mentions: import("@/core/data/mentions").Mention[] };
 
 /** 仅为兼容旧数据库保留历史表，避免同步结构时删除已有记录。 */
 export const dailyTimeEntries = sqliteTable("daily_time_entries", {

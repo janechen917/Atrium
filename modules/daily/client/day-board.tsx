@@ -100,8 +100,10 @@ export function DayBoard({
     setSaving(true);
     setNotice(undefined);
     try {
-      const { slot } = await callApi<{slot?: TaskSlot}>("/slots", "POST", { ...input, date }, { inlineError: true });
-      if (input.action === "auto" && slot) {
+      const { slot, existed } = await callApi<{ slot?: TaskSlot; existed?: boolean }>("/slots", "POST", { ...input, date }, { inlineError: true });
+      if (input.action === "plan") {
+        setNotice({ text: existed ? "当天已有此任务" : "已添加到当天的待安排列表" });
+      } else if (input.action === "auto" && slot) {
         const end = slot.scheduledStart + slot.durationMin;
         setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)} · ${slot.durationMin} 分钟`, slot });
         innerRef.current?.parentElement?.scrollTo({ top: Math.max(0, slot.scheduledStart * PX_PER_MIN - 80), behavior: "smooth" });
@@ -271,7 +273,7 @@ export function DayBoard({
             <span className="hidden text-xs text-muted lg:block">{isToday ? "点击任务自动安排，拖入时刻表手动安排" : "拖入时刻表安排时间，再拖一次追加一段 →"}</span>
           </div>
 
-          {isToday && <QuickBar shortcuts={shortcuts} tasks={tasks.filter(t => t.plannedDate === date)} change={change} saving={saving}/>}
+          <QuickBar isToday={isToday} shortcuts={shortcuts} tasks={tasks.filter(t => t.plannedDate === date)} change={change} saving={saving}/>
           {notice && <div role="status" className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-pop">
             {notice.text}
             {notice.slot && <button className="font-medium underline" onClick={() => void change({

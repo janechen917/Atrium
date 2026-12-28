@@ -2,7 +2,7 @@
 
 import { Check, Circle, Pencil, Plus, Trash2, X, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
 import { DAY_MINUTES, formatMinutes, parseTime, today } from "../date";
@@ -13,7 +13,7 @@ import { TaskTitle, useTaskTitle } from "./task-title";
 import { callApi } from "./api";
 
 export type SlotAction = {
-  action: "auto" | "add" | "edit" | "remove" | "toggle" | "complete" | "reopen";
+  action: "plan" | "auto" | "add" | "edit" | "remove" | "toggle" | "complete" | "reopen";
   taskId?: number;
   slotId?: number;
   quickId?: number;
@@ -67,10 +67,26 @@ function QuickTaskForm({ task, onSave, onCancel }: { task?: QuickTask; onSave: (
   );
 }
 
-export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shortcuts: QuickTask[]; tasks: ScheduledTask[] }) {
+export function QuickBar({ isToday, shortcuts, tasks, change, saving }: Controls & { isToday: boolean; shortcuts: QuickTask[]; tasks: ScheduledTask[] }) {
   const router = useRouter();
   const [manage, setManage] = useState(false);
   const [editing, setEditing] = useState<number>();
+  const [finished, setFinished] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const active = shortcuts.filter(q => !q.finishedAt);
+  const archived = shortcuts.filter(q => q.finishedAt);
+  function setCompletion(q: QuickTask) {
+    setError("");
+    startTransition(async () => {
+      try {
+        await callApi("/quick-tasks", "POST", { action: q.finishedAt ? "resume" : "finish", id: q.id }, { inlineError: true });
+        router.refresh();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "操作失败，请重试");
+      }
+    });
+  }
   const byTemplate = new Map(tasks.map(t => [t.quickId, t]));
   return <section className="rounded-2xl border border-border/70 bg-surface p-3 shadow-card sm:px-4">
     <div className="flex items-center justify-between gap-2">
@@ -78,49 +94,71 @@ export function QuickBar({ shortcuts, tasks, change, saving }: Controls & { shor
         <Zap className="size-4 text-primary"/>常用任务
       </h3>
       <button type="button" className="flex items-center gap-1 rounded-lg bg-primary/8 px-2 py-1.5 text-xs font-medium text-primary"
-        onClick={() => { setEditing(undefined); setManage(!manage); }}>
-        {!manage && <Plus size={14}/>}{manage ? "完成" : shortcuts.length ? "管理" : "新建"}
+        onClick={() => { setEditing(undefined); setFinished(false); setError(""); setManage(!manage); }}>
+        {!manage && <Plus size={14}/>}{manage ? "收起" : shortcuts.length ? "管理" : "新建"}
       </button>
     </div>
     {manage ? <div className="mt-3 space-y-2">
-      <QuickTaskForm onSave={() => {
+      <div className="flex gap-1 rounded-xl bg-surface-2 p-1 text-xs font-medium">
+        {[false, true].map(value => <button key={String(value)} type="button" aria-pressed={finished === value}
+          onClick={() => { setFinished(value); setEditing(undefined); setError(""); }}
+          className={cn("min-h-9 flex-1 rounded-lg transition", finished === value ? "bg-surface text-primary shadow-sm" : "text-muted")}>
+          {value ? "已完结" : "进行中"} · {value ? archived.length : active.length}
+        </button>)}
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {finished && archived.length === 0 && <p className="py-4 text-center text-sm text-muted">还没有完结的常用任务</p>}
+      {!finished && <QuickTaskForm onSave={() => {
         setEditing(undefined);
         setManage(false);
         router.refresh();
-      }}/>
-      {shortcuts.map(q => editing === q.id ? (
+      }}/>}
+      {(finished ? archived : active).map(q => editing === q.id ? (
         <QuickTaskForm key={q.id} task={q} onCancel={() => setEditing(undefined)} onSave={() => {
           setEditing(current => current === q.id ? undefined : current);
           router.refresh();
         }}/>
       ) : <div className="flex items-center gap-1 text-sm" key={q.id}>
-        <span className="min-w-0 flex-1 wrap-anywhere"><TaskTitle task={q}/></span>
-        <span className="shrink-0 text-xs text-muted tabular-nums">{q.durationMin} 分钟</span>
-        <button type="button" className={icon} aria-label={"编辑常用任务 " + q.title}
-          onClick={() => setEditing(q.id)}><Pencil size={15}/></button>
+        <div className="min-w-0 flex-1 py-1">
+          <div className="wrap-anywhere"><TaskTitle task={q}/></div>
+          <div className="mt-0.5 text-xs text-muted tabular-nums">已完成 {q.completedCount} 次 · {q.durationMin} 分钟/段</div>
+        </div>
+        <button type="button" disabled={pending || saving} onClick={() => setCompletion(q)}
+          aria-label={(finished ? "恢复常用任务 " : "完结常用任务 ") + q.title}
+          className="flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/8 px-2 text-xs font-medium text-primary transition active:scale-95 disabled:opacity-50">
+          {!finished && <Check size={14}/>}{finished ? "恢复" : "完结"}
+        </button>
+        {!finished && <button type="button" className={icon} aria-label={"编辑常用任务 " + q.title}
+          onClick={() => setEditing(q.id)}><Pencil size={15}/></button>}
         <DeleteAction className={icon} aria-label={"删除常用任务 " + q.title} subject={q.title} heading="删除常用任务？"
-          description="已经创建的任务和时间段都会保留。" onDelete={async () => {
+          description="已有的日任务和时间段会保留，但将失去关联和累计次数。" onDelete={async () => {
             await callApi("/quick-tasks", "POST", { action: "delete", id: q.id }, { inlineError: true });
             router.refresh();
           }}><Trash2 size={15}/></DeleteAction>
       </div>)}
-    </div> : shortcuts.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-      {shortcuts.map(q => {
-        const slots = byTemplate.get(q.id)?.slots ?? [];
-        const { count, total, complete } = progress(slots);
+    </div> : active.length > 0 && <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+      {active.map(q => {
+        const task = byTemplate.get(q.id);
+        const added = !isToday && !!task;
+        const slots = task?.slots ?? [];
+        const { count, total } = progress(slots);
+        const complete = task?.status === "done";
         return <div key={q.id}
-          className={cn("relative flex min-w-0 flex-col gap-2 rounded-xl p-3 text-left transition hover:-translate-y-0.5 active:scale-95",
+          className={cn("relative flex min-w-0 flex-col gap-2 rounded-xl p-3 text-left transition",
+            !added && "hover:-translate-y-0.5 active:scale-95",
             saving && "opacity-60", complete ? "bg-success/8" : "bg-primary/6 hover:bg-primary/10")}>
-          <button type="button" disabled={saving} aria-label={"安排 " + q.title}
-            onClick={() => void change({ action: "auto", quickId: q.id })}
-            className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"/>
+          {!added && <button type="button" disabled={saving} aria-label={(isToday ? "安排 " : "添加到待安排 ") + q.title}
+            onClick={() => void change({ action: isToday ? "auto" : "plan", quickId: q.id })}
+            className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"/>}
           <span className="flex w-full items-start justify-between gap-1 text-sm font-medium">
             <span className="line-clamp-2 min-w-0 wrap-anywhere"><TaskTitle task={q}/></span>
-            <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>
+            {added ? <span className="shrink-0 text-xs text-primary">{complete ? "已完成" : slots.length ? "已安排" : "已添加"}</span>
+              : <Plus size={16} className="mt-0.5 shrink-0 text-primary"/>}
           </span>
           <span className="mt-auto flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted tabular-nums">
-            <span className="font-medium text-primary">{q.durationMin} 分钟/次</span>
-            {slots.length > 0 && <span>今日 {total} 分 · 完成 {count}/{slots.length}</span>}
+            <span className="font-medium text-primary">已完成 {q.completedCount} 次</span>
+            <span>{q.durationMin} 分钟/段</span>
+            {slots.length > 0 && <span>{isToday ? "今日" : "当日"} {total} 分 · 完成 {count}/{slots.length}</span>}
           </span>
         </div>;
       })}

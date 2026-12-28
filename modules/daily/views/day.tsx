@@ -44,7 +44,7 @@ export function DayView({ userId, date, fromWeek }: { userId: number; date: stri
       </div>
       </ViewTransition>
 
-      <DayBoard key={date} date={date} tasks={tasks} memos={memos} shortcuts={isToday ? templates(userId) : []} />
+      <DayBoard key={date} date={date} tasks={tasks} memos={memos} shortcuts={templates(userId)} />
     </div>
     </ViewTransition>
   );
