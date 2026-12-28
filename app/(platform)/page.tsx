@@ -295,6 +295,7 @@ function Recap({ summary, finance, day }: { summary: Summary; finance?: Finance;
       body: (
         <Link className="hover:text-primary" href={dayHref(date)}>
           {t.title}
+          {t.slots.length > 1 && <span className="ml-2 text-xs text-muted">{t.slots.length} 段 · {t.slots.reduce((sum, s) => sum + s.durationMin, 0)} 分</span>}
         </Link>
       ),
     })),
@@ -434,7 +435,7 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
   const week = weekDates(day),
     tasks = calendarRange(uid, week[0], week[6]);
   const pending = summary.unfinished
-    .slice()
+    .map(t => ({ ...t, scheduledStart: t.slots.find(s => !s.done)?.scheduledStart ?? t.scheduledStart }))
     .sort((a, b) => (a.scheduledStart ?? 1440) - (b.scheduledStart ?? 1440));
   return (
     <section className={cn(panel, "p-4 sm:p-5")}>
@@ -481,7 +482,7 @@ function Agenda({ uid, day, summary }: { uid: number; day: string; summary: Summ
                     ? "顺延"
                     : t.scheduledStart === null
                     ? "待安排"
-                    : formatMinutes(t.scheduledStart)}
+                    : <>{t.slots.length > 1 && `${t.slots.filter(s => s.done).length}/${t.slots.length} 段 · `}{formatMinutes(t.scheduledStart)}</>}
                 </span>
               </Link>
             </div>

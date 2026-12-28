@@ -1,0 +1,137 @@
+import { and, asc, eq, inArray } from "drizzle-orm";
+import { db } from "@/core/db/client";
+import { DAY_MINUTES, isDateString, nowMinute, today } from "./date";
+import { dailyTasks as tasks, quickTasks as quick, taskSlots as slots, type TaskSlot, type Task } from "./schema";
+import { DEFAULT_MINUTES, nextSlot, progress, STEP } from "./slots";
+
+export class ScheduleError extends Error {}
+export type ScheduledTask = Task & { slots: TaskSlot[] };
+
+export function withSlots<T extends { id: number }>(userId: number, rows: T[]) {
+  const grouped = new Map<number, TaskSlot[]>();
+  if (rows.length) {
+    const result = db.select({ slot: slots }).from(slots).innerJoin(tasks, eq(tasks.id, slots.taskId))
+      .where(and(eq(tasks.userId, userId), inArray(tasks.id, rows.map(t => t.id))))
+      .orderBy(asc(slots.scheduledStart), asc(slots.id)).all();
+    for (const { slot } of result) {
+      if (!grouped.has(slot.taskId)) grouped.set(slot.taskId, []);
+      grouped.get(slot.taskId)!.push(slot);
+    }
+  }
+  return rows.map(row => ({ ...row, slots: grouped.get(row.id) ?? [] }));
+}
+
+export function templates(userId: number) {
+  return db.select().from(quick).where(eq(quick.userId, userId)).orderBy(asc(quick.id)).all();
+}
+
+function id(value: unknown) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new ScheduleError("无效的编号");
+  return value;
+}
+
+export function manageTemplate(userId: number, input: Record<string, unknown>) {
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (input.action === "delete") {
+    // 外键 SET NULL 保留已有任务及时间段。
+    return db.delete(quick).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).run().changes;
+  }
+  if (!title || title.length > 120) throw new ScheduleError("请输入 1 至 120 字的任务名称");
+  if (input.action === "create") return db.insert(quick).values({ userId, title }).returning().get();
+  if (input.action === "rename") {
+    const row = db.update(quick).set({ title }).where(and(eq(quick.userId, userId), eq(quick.id, id(input.id)))).returning().get();
+    if (row) return row;
+  }
+  throw new ScheduleError("找不到快捷任务");
+}
+
+function checked(start: unknown, duration: unknown) {
+  if (typeof start !== "number" || !Number.isInteger(start) || start < 0 ||
+      typeof duration !== "number" || !Number.isInteger(duration) || duration < STEP || start + duration > DAY_MINUTES)
+    throw new ScheduleError("每段至少 15 分钟，且不能超过当天 24:00");
+  return { scheduledStart: start, durationMin: duration };
+}
+
+// 旧字段保留首段开始时间，便于月历排序。任务状态与全部时间段在同一事务内更新。
+export function syncTask(task: Task) {
+  const rows = db.select().from(slots).where(eq(slots.taskId, task.id)).orderBy(asc(slots.scheduledStart)).all();
+  const { complete } = progress(rows);
+  return db.update(tasks).set({
+    scheduledStart: rows[0]?.scheduledStart ?? null,
+    durationMin: rows[0]?.durationMin ?? DEFAULT_MINUTES,
+    status: complete ? "done" : "todo",
+    doneAt: complete ? task.doneAt ?? new Date() : null,
+  }).where(and(eq(tasks.id, task.id), eq(tasks.userId, task.userId))).returning().get();
+}
+
+// 兼容原任务编辑、跨日移动和整项完成。多段任务必须用时间段 ID 修改具体安排。
+export function applyTaskSchedule(task: Task, patch: Partial<Task>) {
+  const scope = eq(slots.taskId, task.id);
+  const changedDate = patch.plannedDate !== undefined && patch.plannedDate !== task.plannedDate;
+  if (changedDate || patch.scheduledStart === null) {
+    db.delete(slots).where(scope).run();
+    patch.scheduledStart ??= null;
+    if (changedDate) patch.quickId = null;
+  }
+  if (patch.scheduledStart != null || (patch.durationMin !== undefined && patch.scheduledStart !== null && task.scheduledStart !== null)) {
+    if (!(patch.plannedDate === undefined ? task.plannedDate : patch.plannedDate)) throw new ScheduleError("请先选择日期");
+    const existing = db.select().from(slots).where(scope).all();
+    if (existing.length > 1) throw new ScheduleError("请指定需要调整的时间段");
+    const block = checked(patch.scheduledStart ?? task.scheduledStart, patch.durationMin ?? existing[0]?.durationMin ?? task.durationMin);
+    if (existing.length) db.update(slots).set(block).where(scope).run();
+    else db.insert(slots).values({ ...block, taskId: task.id, done: task.status === "done" }).run();
+  }
+  if (patch.status) db.update(slots).set({ done: patch.status === "done" }).where(scope).run();
+}
+
+export function changeSlot(userId: number, input: Record<string, unknown>) {
+  return db.transaction(tx => {
+    const { action, date } = input;
+    if (!isDateString(date)) throw new ScheduleError("日期无效");
+    const auto = action === "auto";
+    if (auto && date !== today()) throw new ScheduleError("快捷安排仅用于今天");
+    const where = and(eq(tasks.userId, userId), eq(tasks.plannedDate, date));
+    let task: Task | undefined;
+    if (auto && input.quickId !== undefined) {
+      const quickId = id(input.quickId);
+      const template = tx.select().from(quick).where(and(eq(quick.id, quickId), eq(quick.userId, userId))).get();
+      if (!template) throw new ScheduleError("找不到快捷任务");
+      task = tx.select().from(tasks).where(and(where, eq(tasks.quickId, quickId))).get()
+        ?? tx.insert(tasks).values({ userId, quickId, plannedDate: date, title: template.title, durationMin: DEFAULT_MINUTES }).returning().get();
+    } else {
+      const scope = and(eq(tasks.id, id(input.taskId)), eq(tasks.userId, userId));
+      task = tx.select().from(tasks).where(scope).get();
+      if (!task) throw new ScheduleError("找不到任务");
+      if (task.plannedDate !== date) {
+        if (!(action === "add" || auto) || date !== today() || !task.plannedDate || task.plannedDate >= date || task.status !== "todo")
+          throw new ScheduleError("任务日期已变化，请刷新");
+        applyTaskSchedule(task, { plannedDate: date });
+        task = tx.update(tasks).set({ plannedDate: date, quickId: null }).where(scope).returning().get();
+      }
+    }
+    const siblings = tx.select().from(slots).where(eq(slots.taskId, task.id)).all();
+    const current = siblings.find(s => s.id === input.slotId);
+    let slot: TaskSlot | undefined;
+    if (action === "remove" || action === "toggle") {
+      if (!current) throw new ScheduleError("找不到时间段");
+      if (action === "remove") tx.delete(slots).where(eq(slots.id, current.id)).run();
+      else tx.update(slots).set({ done: !current.done }).where(eq(slots.id, current.id)).run();
+    } else {
+      if (action !== "add" && !auto && action !== "edit") throw new ScheduleError("操作无效");
+      const editing = action === "edit";
+      if (editing && !current) throw new ScheduleError("找不到时间段");
+      const block = auto ? nextSlot(nowMinute(), tx.select({ scheduledStart: slots.scheduledStart, durationMin: slots.durationMin })
+        .from(slots).innerJoin(tasks, eq(slots.taskId, tasks.id)).where(where).all())
+        : checked(input.scheduledStart, input.durationMin);
+      if (!block) throw new ScheduleError("今天没有至少 15 分钟的空档了");
+      if (siblings.some(s => (!editing || s.id !== current?.id) &&
+        s.scheduledStart < block.scheduledStart + block.durationMin && block.scheduledStart < s.scheduledStart + s.durationMin))
+        throw new ScheduleError("同一个任务的时间段不能重叠");
+      slot = editing
+        ? tx.update(slots).set(block).where(eq(slots.id, current!.id)).returning().get()
+        : tx.insert(slots).values({ taskId: task.id, ...block }).returning().get();
+    }
+    syncTask(task);
+    return { taskId: task.id, slot };
+  }, { behavior: "immediate" });
+}

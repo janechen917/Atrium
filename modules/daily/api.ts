@@ -1,3 +1,4 @@
+import { changeSlot, manageTemplate, ScheduleError } from "./schedule";
 import { NotesError } from "../notes/data";
 import { isMood, parseCategories, validMoods } from "./memo-category";
 import { MentionError } from "@/core/data/mentions";
@@ -96,6 +97,8 @@ const GET: ModuleApiHandler = (req, { slug, user }) => {
 const POST: ModuleApiHandler = async (req, { slug, user }) => {
   const body = await readBody(req);
   switch (slug[0]) {
+    case "quick-tasks": return Response.json(manageTemplate(user.id, body));
+    case "slots": return Response.json(changeSlot(user.id, body));
     case "tasks": {
       // body: { title, plannedDate?: "YYYY-MM-DD" | null }
       const title = text(body.title);
@@ -232,7 +235,7 @@ function handle(handler: ModuleApiHandler): ModuleApiHandler {
       if (ctx.slug[0] === "memo-images") return await imageApi(req, ctx.user.id, ctx.slug);
       return await handler(req, ctx);
     } catch (error) {
-      if (error instanceof NotesError || error instanceof MentionError) return bad(error.message);
+      if (error instanceof ScheduleError || error instanceof NotesError || error instanceof MentionError) return bad(error.message);
       if (error instanceof ImageError) return Response.json({ error: error.message }, { status: error.status });
       if (ctx.slug[0] === "memo-images") {
         const code = (error as NodeJS.ErrnoException).code;

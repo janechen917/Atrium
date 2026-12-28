@@ -244,6 +244,8 @@ test("旧库升级、按账号读写、并发更新、完整 ZIP、替换和移�
       status TEXT DEFAULT 'todo', planned_date TEXT, scheduled_start INTEGER, duration_min INTEGER DEFAULT 30,
       done_at INTEGER, sort_order INTEGER DEFAULT 0, created_at INTEGER);
       INSERT INTO users VALUES(2,'other');`);
+    const { migrateSlots } = await import("../daily/slot-migration");
+    migrateSlots(sql);
     const book: Item = await (await call("POST", "items", { ...blank("book"), title: "沙丘" })).json();
     const link = { itemId: book.id, start: 3, title: book.title };
     const title = "阅读 @沙丘";

@@ -12,6 +12,12 @@ const userId = () =>
 
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
 
+export const quickTasks = sqliteTable("daily_quick_tasks", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: userId(),
+  title: text("title").notNull(),
+});
+
 /** 任务：plannedDate 为 null 表示在任务池里，有日期表示排进了那天的计划 */
 export const dailyTasks = sqliteTable("daily_tasks", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -20,6 +26,7 @@ export const dailyTasks = sqliteTable("daily_tasks", {
   status: text("status", { enum: ["todo", "done"] })
     .notNull()
     .default("todo"),
+  quickId: integer("quick_id").references(() => quickTasks.id, { onDelete: "set null" }),
   plannedDate: text("planned_date"), // YYYY-MM-DD
   /** 在时刻表上的开始时间：当天 00:00 起的分钟数；null 表示还没排进时刻表 */
   scheduledStart: integer("scheduled_start"),
@@ -30,7 +37,18 @@ export const dailyTasks = sqliteTable("daily_tasks", {
   createdAt: timestamp("created_at")
     .notNull()
     .$defaultFn(() => new Date()),
-});
+}, t => [uniqueIndex("daily_quick_day").on(t.userId, t.quickId, t.plannedDate)]);
+
+export const taskSlots = sqliteTable("daily_task_slots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  taskId: integer("task_id").notNull().references(() => dailyTasks.id, { onDelete: "cascade" }),
+  scheduledStart: integer("scheduled_start").notNull(),
+  durationMin: integer("duration_min").notNull(),
+  done: integer("done", { mode: "boolean" }).notNull().default(false),
+}, t => [index("daily_slot_task").on(t.taskId, t.scheduledStart)]);
+
+export type TaskSlot = typeof taskSlots.$inferSelect;
+export type QuickTask = typeof quickTasks.$inferSelect;
 
 /** 仅为兼容旧数据库保留历史表，避免同步结构时删除已有记录。 */
 export const dailyTimeEntries = sqliteTable("daily_time_entries", {

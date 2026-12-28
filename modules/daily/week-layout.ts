@@ -1,9 +1,16 @@
 import type { CalendarTask } from "./data";
-export type WeekTask = CalendarTask & { durationMin: number };
+export type WeekTask = CalendarTask & { durationMin: number; slotId?: number };
+
+export function blocks(tasks: WeekTask[]): WeekTask[] {
+  return tasks.flatMap(task => task.slots?.length ? task.slots.map(slot => ({
+    ...task, slotId: slot.id, scheduledStart: slot.scheduledStart, durationMin: slot.durationMin,
+    status: slot.done ? "done" as const : "todo" as const,
+  })) : [task]);
+}
 
 // 相交的日程并排展示。每组结束后重新分配宽度，避免独立的任务也被挤窄。
 export function arrange(tasks: WeekTask[]) {
-  const sorted = tasks
+  const sorted = blocks(tasks)
     .flatMap((task) =>
       task.scheduledStart === null
         ? []

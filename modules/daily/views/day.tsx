@@ -5,6 +5,7 @@ import { ViewTransition } from "react";
 import { BackToCalendar } from "../client/back-to-calendar";
 import { dayTransition } from "../client/morph";
 import { DayBoard } from "../client/day-board";
+import { templates } from "../schedule";
 import { listDayTasks, listMemosOfDay } from "../data";
 import { addDays, formatDateLabel, today } from "../date";
 
@@ -43,7 +44,7 @@ export function DayView({ userId, date, fromWeek }: { userId: number; date: stri
       </div>
       </ViewTransition>
 
-      <DayBoard key={date} date={date} tasks={tasks} memos={memos} />
+      <DayBoard key={date} date={date} tasks={tasks} memos={memos} shortcuts={isToday ? templates(userId) : []} />
     </div>
     </ViewTransition>
   );

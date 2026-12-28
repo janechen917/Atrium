@@ -1,3 +1,5 @@
+import { applyTaskSchedule, withSlots } from "./schedule";
+import { DEFAULT_MINUTES } from "./slots";
 import { archiveFields, directories } from "../notes/data";
 import { pathName } from "../notes/model";
 import { hasMentions, saveMentions, withMentions, withTaskMentions, type Mention } from "@/core/data/mentions";
@@ -9,7 +11,7 @@ import { linkImages, withImages } from "./images";
 import type { MemoImage } from "./image-model";
 import type { MemoCategory, Mood } from "./memo-category";
 import { monthGrid, today } from "./date";
-import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task } from "./schema";
+import { dailyMemos, dailyReviews, dailyTasks, type Memo, type Task, type TaskSlot } from "./schema";
 
 // ───────────────────────── 任务 ─────────────────────────
 
@@ -33,15 +35,16 @@ export function listDayTasks(userId: number, date: string) {
     date === today()
       ? or(
           eq(dailyTasks.plannedDate, date),
-          and(eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
+          // 快捷任务每天独立，昨天的未完成段保留在昨天。
+          and(isNull(dailyTasks.quickId), eq(dailyTasks.status, "todo"), lt(dailyTasks.plannedDate, date)),
         )
       : eq(dailyTasks.plannedDate, date);
-  return withTaskMentions(db.$client, userId, db
+  return withSlots(userId, withTaskMentions(db.$client, userId, db
     .select()
     .from(dailyTasks)
     .where(and(eq(dailyTasks.userId, userId), planned))
     .orderBy(asc(dailyTasks.status), asc(dailyTasks.plannedDate), asc(dailyTasks.sortOrder), asc(dailyTasks.id))
-    .all());
+    .all()));
 }
 
 export function getTask(userId: number, id: number) {
@@ -54,7 +57,7 @@ export function getTask(userId: number, id: number) {
 
 export function createTask(userId: number, title: string, plannedDate: string | null, mentions?: unknown) {
   return db.transaction((tx) => {
-    const task = tx.insert(dailyTasks).values({ userId, title, plannedDate }).returning().get();
+    const task = tx.insert(dailyTasks).values({ userId, title, plannedDate, durationMin: DEFAULT_MINUTES }).returning().get();
     saveMentions(db.$client, userId, task.id, title, mentions ?? [], "task");
     return withTaskMentions(db.$client, userId, [task])[0];
   });
@@ -95,6 +98,7 @@ export function updateTask(userId: number, id: number, patch: TaskPatch): Task |
   }
   if (Object.keys(values).length === 0) return task;
   return db.transaction((tx) => {
+    applyTaskSchedule(task, values);
     const row = tx.update(dailyTasks)
       .set(values)
       .where(and(eq(dailyTasks.userId, userId), eq(dailyTasks.id, id)))
@@ -373,6 +377,7 @@ export function getDayActivity(userId: number, date: string) {
 // ───────────────────────── 日历（月视图） ─────────────────────────
 
 export type CalendarTask = {
+  slots?: TaskSlot[];
   mentions?: Mention[];
   id: number;
   title: string;
@@ -406,7 +411,7 @@ export function calendarRange(userId: number, first: string, last: string) {
     )
     .orderBy(asc(sql`coalesce(${dailyTasks.scheduledStart}, 100000)`), asc(dailyTasks.id))
     .all();
-  for (const { plannedDate, ...t } of withTaskMentions(db.$client, userId, tasks)) stat(plannedDate!).tasks.push(t);
+  for (const { plannedDate, ...t } of withSlots(userId, withTaskMentions(db.$client, userId, tasks))) stat(plannedDate!).tasks.push(t);
 
   return stats;
 }

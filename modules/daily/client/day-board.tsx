@@ -23,9 +23,12 @@ import { useFinance } from "@/core/finance/client";
 import type { DailyExpenses } from "@/core/finance/model";
 import { cn } from "@/core/ui";
 import { DeleteAction } from "@/core/ui/delete-action";
-import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, parseTime, today } from "../date";
+import { addDays, DAY_MINUTES, formatDateLabel, formatDuration, formatMinutes, today } from "../date";
 import type { MemoEntry } from "../data";
-import type { Task } from "../schema";
+import type { QuickTask, TaskSlot } from "../schema";
+import type { ScheduledTask as Task } from "../schedule";
+import { DEFAULT_MINUTES, progress } from "../slots";
+import { QuickBar, SlotForm, type SlotAction } from "./task-slots";
 import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
 import { goBackToCalendar } from "./back-to-calendar";
@@ -44,14 +47,16 @@ const collision: CollisionDetection = (args) => {
   return group ? [group] : hits;
 };
 
-type DragState = { taskId: number; from: "list" | "timeline"; grabOffset: number } | null;
+type DragState = { slotId?: number; taskId: number; from: "list" | "timeline"; grabOffset: number } | null;
 
 export function DayBoard({
   date,
   tasks: serverTasks,
+  shortcuts,
   memos,
 }: {
   date: string;
+  shortcuts: QuickTask[];
   tasks: Task[];
   memos: MemoEntry[];
 }) {
@@ -78,13 +83,44 @@ export function DayBoard({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
 
-  function update(id: number, patch: Partial<Task>, sync = true) {
-    setTasks((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    if (sync) {
-      callApi(`/tasks/${id}`, "PATCH", patch).then(
-        () => router.refresh(),
-        () => router.refresh(), // 失败时用服务端数据恢复
-      );
+  function update(id: number, patch: Partial<Task>) {
+    setTasks(list => list.map(t => {
+      if (t.id !== id) return t;
+      const slots = patch.scheduledStart === null ? [] : patch.status
+        ? t.slots.map(s => ({ ...s, done: patch.status === "done" })) : t.slots;
+      return { ...t, ...patch, slots };
+    }));
+    callApi(`/tasks/${id}`, "PATCH", patch).then(
+      () => router.refresh(),
+      () => { setTasks(serverTasks); router.refresh(); },
+    );
+  }
+
+  const [notice, setNotice] = useState<{ text: string; slot?: TaskSlot }>();
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(undefined), 5500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function change(input: SlotAction) {
+    if (saving) return;
+    setSaving(true);
+    setNotice(undefined);
+    try {
+      const { slot } = await callApi<{slot?: TaskSlot}>("/slots", "POST", { ...input, date }, { inlineError: true });
+      if (input.action === "auto" && slot) {
+        const end = slot.scheduledStart + slot.durationMin;
+        setNotice({ text: `已安排 ${formatMinutes(slot.scheduledStart)} – ${end === DAY_MINUTES ? "24:00" : formatMinutes(end)} · ${slot.durationMin} 分钟`, slot });
+        innerRef.current?.parentElement?.scrollTo({ top: Math.max(0, slot.scheduledStart * PX_PER_MIN - 80), behavior: "smooth" });
+      }
+    } catch (e) {
+      setNotice({ text: e instanceof Error ? e.message : "安排失败，请重试" });
+      setTasks(serverTasks);
+    } finally {
+      setSaving(false);
+      router.refresh();
     }
   }
 
@@ -94,7 +130,8 @@ export function DayBoard({
 
   const act = (fn: () => Promise<unknown>) => fn().then(() => router.refresh(), () => router.refresh());
   const actions: TileActions = {
-    schedule: (t, scheduledStart) => update(t.id, { plannedDate: date, scheduledStart }),
+    change,
+    saving,
     toggle: (t) => (t.status === "done" ? update(t.id, { status: "todo" }) : markDone(t)),
     tomorrow: (t) => {
       setTasks((list) => list.filter((x) => x.id !== t.id));
@@ -118,12 +155,11 @@ export function DayBoard({
 
   function onDragStart(e: DragStartEvent) {
     const data = e.active.data.current as { taskId: number; from: "list" | "timeline" };
-    const task = tasks.find((t) => t.id === data.taskId);
     const ev = e.activatorEvent as PointerEvent | TouchEvent;
     pointerY.current = "touches" in ev ? ev.touches[0].clientY : ev.clientY;
     // 从时刻表拖：保持手指在块上的相对位置；从列表拖：块的上沿放在指针上方一点
     const grabOffset =
-      data.from === "timeline" ? pointerY.current - (e.active.rect.current.initial?.top ?? pointerY.current) : Math.min(task?.durationMin ?? 30, 60) / 2;
+      data.from === "timeline" ? pointerY.current - (e.active.rect.current.initial?.top ?? pointerY.current) : DEFAULT_MINUTES * PX_PER_MIN / 2;
     setDrag({ ...data, grabOffset });
     window.addEventListener("pointermove", trackPointer);
     window.addEventListener("touchmove", trackPointer);
@@ -134,7 +170,7 @@ export function DayBoard({
     const task = tasks.find((t) => t.id === taskId);
     if (!inner || !task || !drag) return null;
     const raw = (pointerY.current - drag.grabOffset - inner.getBoundingClientRect().top) / PX_PER_MIN;
-    const duration = task.durationMin;
+    const duration = task.slots.find(s => s.id === drag.slotId)?.durationMin ?? DEFAULT_MINUTES;
     return { start: Math.min(Math.max(snap(raw), 0), DAY_MINUTES - duration), duration };
   }
 
@@ -153,6 +189,8 @@ export function DayBoard({
   /** 拖着的任务能不能放进某个分组，以及松手后会发生什么 */
   function dropRule(tone: Tone, t: Task | undefined): string | null {
     if (!t) return null;
+    if (drag?.slotId) return "松开：移除此时间段";
+    if (tone === "todo" && t.slots.length > 1 && t.plannedDate === date) return "松开：移除全部时间段";
     const isDone = t.status === "done";
     const onThisTimeline = t.plannedDate === date && t.scheduledStart !== null;
     if (tone === "done") return isDone ? null : "松开：标记完成";
@@ -166,15 +204,16 @@ export function DayBoard({
     if (drag && task) {
       if (over === TIMELINE_ID) {
         const slot = slotFor(drag.taskId);
-        if (slot) update(drag.taskId, { plannedDate: date, scheduledStart: slot.start });
+        if (slot) void change({ action: drag.slotId ? "edit" : "add", taskId: task.id, slotId: drag.slotId,
+          scheduledStart: slot.start, durationMin: slot.duration });
+      } else if (drag.slotId && over) {
+        void change({ action: "remove", taskId: task.id, slotId: drag.slotId });
       } else if (over === groupId("done") && dropRule("done", task)) {
         markDone(task);
       } else if (over === groupId("todo") && dropRule("todo", task)) {
         update(task.id, { scheduledStart: null, ...(task.status === "done" ? { status: "todo" as const } : {}) });
       } else if (over === groupId("scheduled") && dropRule("scheduled", task)) {
         update(task.id, { status: "todo" });
-      } else if (over === LIST_ID && drag.from === "timeline") {
-        update(drag.taskId, { scheduledStart: null });
       }
     }
     endDrag();
@@ -193,8 +232,14 @@ export function DayBoard({
   }, [drag, date, router]);
 
   // ── 分组 ──
-  const onTimeline = tasks.filter((t) => t.plannedDate === date && t.scheduledStart !== null);
-  const scheduledIds = new Set(onTimeline.map((t) => t.id));
+  const onTimeline = tasks.filter(t => t.plannedDate === date).flatMap(t => t.slots.map((s, i) => ({
+    ...s, title: t.title, mentions: t.mentions, position: i + 1, count: t.slots.length,
+  })));
+  const scheduledIds = new Set(onTimeline.map(s => s.taskId));
+  function modify(slotId: number, action: "remove" | "toggle" | "edit", durationMin?: number) {
+    const slot = onTimeline.find(s => s.id === slotId);
+    if (slot) void change({ action, taskId: slot.taskId, slotId, scheduledStart: slot.scheduledStart, durationMin });
+  }
   const todo = tasks.filter((t) => t.status === "todo");
   const unscheduled = todo.filter((t) => !scheduledIds.has(t.id));
   const scheduled = todo.filter((t) => scheduledIds.has(t.id)).sort((a, b) => a.scheduledStart! - b.scheduledStart!);
@@ -224,9 +269,16 @@ export function DayBoard({
                 <Clock className="size-5" />
               </button>
             </div>
-            <span className="hidden text-xs text-muted lg:block">按住任务方块，拖到右边的时刻表 →</span>
+            <span className="hidden text-xs text-muted lg:block">拖入时刻表安排时间，再拖一次追加一段 →</span>
           </div>
 
+          {isToday && <QuickBar shortcuts={shortcuts} tasks={tasks.filter(t => t.plannedDate === date)} change={change} saving={saving}/>}
+          {notice && <div role="status" className="fixed bottom-6 left-1/2 z-50 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-sm text-background shadow-pop">
+            {notice.text}
+            {notice.slot && <button className="font-medium underline" onClick={() => void change({
+              action: "remove", taskId: notice.slot!.taskId, slotId: notice.slot!.id,
+            })}>撤销此段</button>}
+          </div>}
           <TaskZone>
             <Group tone="todo" title="待安排" tasks={unscheduled} empty="没有待安排的任务，点上面的「添加任务」" dropHint={dropRule("todo", dragging)} {...{ date, drag, actions }} />
             <Group tone="scheduled" title="已安排" tasks={scheduled} empty="把任务拖进时刻表，它就会出现在这里" dropHint={dropRule("scheduled", dragging)} {...{ date, drag, actions }} />
@@ -240,12 +292,15 @@ export function DayBoard({
             memos={memos}
             finance={finance}
             isToday={isToday}
-            draggingTaskId={drag?.from === "timeline" ? drag.taskId : null}
+            draggingSlotId={drag?.slotId ?? null}
             preview={preview}
             innerRef={innerRef}
-            onResize={(id, durationMin) => update(id, { durationMin }, false)}
-            onResizeEnd={(id, durationMin) => update(id, { durationMin })}
-            onUnschedule={(id) => update(id, { scheduledStart: null })}
+            onResize={(id, durationMin) => setTasks(list => list.map(t => ({
+              ...t, slots: t.slots.map(s => s.id === id ? { ...s, durationMin } : s),
+            })))}
+            onResizeEnd={(id, durationMin) => modify(id, "edit", durationMin)}
+            onUnschedule={id => modify(id, "remove")}
+            onToggle={id => modify(id, "toggle")}
           />
         </div>
       </div>
@@ -295,7 +350,8 @@ function TaskZone({ children }: { children: ReactNode }) {
 }
 
 type TileActions = {
-  schedule: (t: Task, start: number | null) => void;
+  change: (input: SlotAction) => Promise<void>;
+  saving: boolean;
   toggle: (t: Task) => void;
   tomorrow: (t: Task) => void;
   toInbox: (t: Task) => void;
@@ -441,6 +497,7 @@ function DraggableTile({ task, date, hidden, actions }: { task: Task; date: stri
 function TileView({ task, date, actions, overlay }: { task: Task; date: string; actions?: TileActions; overlay?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const done = task.status === "done";
+  const { count, total } = progress(task.slots);
   const carried = !done && task.plannedDate !== null && task.plannedDate < date;
   const onTimeline = task.plannedDate === date && task.scheduledStart !== null;
 
@@ -474,7 +531,7 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
         </button>
         <p className={cn("min-w-0 flex-1 text-sm leading-snug font-medium wrap-anywhere lg:line-clamp-3", done && "text-muted line-through")}><TaskTitle task={task} /></p>
         {done && actions && <EditTaskButton task={task} className="size-9 lg:size-7" />}
-        {!done && actions && (
+        {actions && (
           <button
             type="button"
             aria-label={task.title + "的操作"}
@@ -493,41 +550,15 @@ function TileView({ task, date, actions, overlay }: { task: Task; date: string; 
         {onTimeline && (
           <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary tabular-nums">
             <Clock className="size-3" />
-            {formatMinutes(task.scheduledStart!)}
+            {task.slots.length > 1 ? `${count}/${task.slots.length} 段 · ${total} 分` : formatMinutes(task.scheduledStart!)}
           </span>
         )}
         {carried && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">顺延</span>}
-        {!onTimeline && !done && <span className="text-muted">{task.durationMin} 分</span>}
+        {!onTimeline && !done && <span className="text-muted">{DEFAULT_MINUTES} 分</span>}
       </div>
 
-      {/* 小屏上可直接选时间，不需要把任务拖到屏幕下方。 */}
-      {expanded && actions && !done && (
-        <form
-          onMouseDown={(e) => e.stopPropagation()}
-          onTouchStart={(e) => e.stopPropagation()}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const start = parseTime(String(new FormData(e.currentTarget).get("start")));
-            if (start === null) return;
-            actions.schedule(task, start);
-            setExpanded(false);
-          }}
-          className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2 lg:hidden"
-        >
-          <input
-            type="time"
-            aria-label="开始时间"
-            name="start"
-            required
-            max={formatMinutes(DAY_MINUTES - task.durationMin)}
-            defaultValue={onTimeline ? formatMinutes(task.scheduledStart!) : ""}
-            className="h-10 min-w-0 flex-1 rounded-xl bg-surface-2 px-2 text-base [color-scheme:light_dark]"
-          />
-          <button type="submit" className="rounded-xl bg-primary px-3 py-2.5 text-sm text-primary-foreground">
-            {onTimeline ? "修改时间" : "安排时间"}
-          </button>
-          {onTimeline && <button type="button" className="text-sm text-muted" onClick={() => actions.schedule(task, null)}>取消安排</button>}
-        </form>
+      {expanded && actions && (
+        <SlotForm task={task} date={date} change={actions.change} saving={actions.saving} />
       )}
       {/* 桌面悬停显示，小屏点更多操作展开。 */}
       {actions && !done && (

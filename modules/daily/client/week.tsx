@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/core/ui";
 import { addDays, formatMinutes, shortDate, weekdays, monthOf } from "../date";
-import { arrange, type WeekTask } from "../week-layout";
+import { arrange, blocks, type WeekTask } from "../week-layout";
 import { EditTaskButton, TaskEditor } from "./task-editor";
 import { callApi } from "./api";
 import { MemoMarkdown } from "./memo-markdown";
@@ -45,7 +45,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   const current = first <= today && today <= last;
   const all = days.flatMap((d) => d.tasks);
   const complete = all.filter((t) => t.status === "done").length;
-  const times = all.flatMap((t) =>
+  const times = blocks(all).flatMap((t) =>
     t.scheduledStart === null ? [] : [t.scheduledStart, t.scheduledStart + t.durationMin],
   );
   const moments = days.flatMap((d) => d.memos);
@@ -78,11 +78,12 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
     return () => window.removeEventListener("keydown", key);
   }, [router, date]);
   const [pending, setPending] = useState<number>();
-  async function toggle(task: WeekTask) {
+  async function toggle(task: WeekTask, date: string) {
     if (pending !== undefined) return;
     setPending(task.id);
     try {
-      await callApi("/tasks/" + task.id, "PATCH", { status: task.status === "done" ? "todo" : "done" });
+      if (task.slotId) await callApi("/slots", "POST", { action: "toggle", taskId: task.id, slotId: task.slotId, date });
+      else await callApi("/tasks/" + task.id, "PATCH", { status: task.status === "done" ? "todo" : "done" });
       router.refresh();
     } catch {
       /* callApi 已提示错误 */
@@ -197,14 +198,14 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
               </Link>
               <span className="text-xs text-muted">{tasks.length} 项{memos.length > 0 && ` · ${memos.length} 条 Moments`}</span>
             </div>
-            {tasks.map((t) => (
-              <div className="flex items-center gap-2" key={t.id}>
+            {blocks(tasks).sort((a,b) => (a.scheduledStart ?? 1440) - (b.scheduledStart ?? 1440)).map((t) => (
+              <div className="flex items-center gap-2" key={t.slotId ? "s" + t.slotId : t.id}>
                 <button
                   type="button"
                   aria-label={(t.status === "done" ? "取消完成" : "完成") + t.title}
                   disabled={pending !== undefined}
                   className="grid size-9 shrink-0 place-items-center -ml-2"
-                  onClick={() => void toggle(t)}
+                  onClick={() => void toggle(t, day)}
                 >
                   <span
                     className={cn(
@@ -346,7 +347,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
                     const time = formatMinutes(at) + " – " + endTime(until);
                     return (
                       <div
-                        key={task.id}
+                        key={task.slotId ?? task.id}
                         title={time + " · " + task.title}
                         style={{
                           top: (at / 60 - start) * hourHeight,

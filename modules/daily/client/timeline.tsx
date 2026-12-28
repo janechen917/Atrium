@@ -11,11 +11,15 @@ import { TaskTitle } from "./task-title";
 import { cn } from "@/core/ui";
 import { DAY_MINUTES, formatMinutes } from "../date";
 import type { MemoEntry } from "../data";
-import type { Task } from "../schema";
+import type { TaskSlot } from "../schema";
+import type { LinkedTitle } from "./task-title";
+import { STEP } from "../slots";
+
+type Task = TaskSlot & LinkedTitle & { position: number; count: number };
 import { MemoMarkers } from "./memo-marker";
 
 export const PX_PER_MIN = 1;
-export const SNAP_MIN = 15;
+export const SNAP_MIN = STEP;
 export const snap = (min: number) => Math.round(min / SNAP_MIN) * SNAP_MIN;
 export const TIMELINE_ID = "timeline";
 
@@ -24,12 +28,13 @@ type Props = {
   tasks: Task[]; // 已排进时刻表的任务
   memos: MemoEntry[]; // 这天的随手记，在时间轴上显示成小圆点
   isToday: boolean;
-  draggingTaskId: number | null;
+  draggingSlotId: number | null;
   preview: { start: number; duration: number } | null;
   innerRef: RefObject<HTMLDivElement | null>;
   onResize: (id: number, duration: number) => void;
   onResizeEnd: (id: number, duration: number) => void;
   onUnschedule: (id: number) => void;
+  onToggle: (id: number) => void;
 };
 
 /** 重叠的任务块并排显示：计算每个块在第几列、一共几列 */
@@ -173,17 +178,18 @@ function Block({
   task,
   lane,
   lanes,
-  draggingTaskId,
+  draggingSlotId,
   onResize,
   onResizeEnd,
   onUnschedule,
+  onToggle,
 }: Props & { task: Task; lane: number; lanes: number }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `block-${task.id}`, data: { taskId: task.id, from: "timeline" } });
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: `block-${task.id}`, data: { taskId: task.taskId, slotId: task.id, from: "timeline" } });
   const [resizing, setResizing] = useState(false);
   const start = task.scheduledStart!;
-  const height = Math.max(task.durationMin * PX_PER_MIN, 22);
+  const height = task.durationMin * PX_PER_MIN;
   const compact = height < 44;
-  const done = task.status === "done";
+  const done = task.done;
 
   function startResize(e: ReactPointerEvent) {
     e.stopPropagation();
@@ -193,7 +199,7 @@ function Block({
     let dur = startDur;
     setResizing(true);
     const move = (ev: PointerEvent) => {
-      dur = Math.min(Math.max(snap(startDur + (ev.clientY - startY) / PX_PER_MIN), SNAP_MIN), DAY_MINUTES - start);
+      dur = Math.min(Math.max(startDur + snap((ev.clientY - startY) / PX_PER_MIN), SNAP_MIN), DAY_MINUTES - start);
       onResize(task.id, dur);
     };
     const up = () => {
@@ -209,27 +215,37 @@ function Block({
   return (
     <motion.div
       ref={setNodeRef}
+      data-slot={task.id}
+      title={`${task.title} · ${formatMinutes(start)} – ${start + task.durationMin === DAY_MINUTES ? "24:00" : formatMinutes(start + task.durationMin)}`}
       {...listeners}
       {...attributes}
       initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: draggingTaskId === task.id ? 0.25 : 1, scale: 1, top: start * PX_PER_MIN, height }}
+      animate={{ opacity: draggingSlotId === task.id ? 0.25 : 1, scale: 1, top: start * PX_PER_MIN, height }}
       transition={resizing ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 38 }}
       style={{ left: `calc(${(lane / lanes) * 100}% + ${lane ? 2 : 0}px)`, width: `calc(${100 / lanes}% - ${lanes > 1 ? 2 : 0}px)` }}
       className={cn(
-        "group absolute z-[5] cursor-grab touch-none overflow-hidden rounded-xl border-l-[3px] px-2.5 pointer-coarse:pr-6 text-xs shadow-sm select-none active:cursor-grabbing",
+        "group absolute z-[5] cursor-grab touch-none overflow-hidden rounded-xl border-l-[3px] pl-7 pr-6 text-xs shadow-sm select-none active:cursor-grabbing",
         done
           ? "border-success bg-success/10 text-muted"
           : "border-primary bg-primary/12 text-foreground hover:bg-primary/18",
-        compact ? "flex items-center gap-2" : "py-1.5",
+        compact ? "flex items-center gap-2 rounded-md leading-none" : "py-1.5",
       )}
     >
       <p className={cn("truncate font-medium", !!task.mentions?.length && "flex items-center", done && "line-through")}>
-        {done && <Check className="mr-1 inline size-3" />}
+        {task.count > 1 && <span className="mr-1 text-[10px] opacity-70">{task.position}/{task.count}</span>}
         <TaskTitle task={task} />
       </p>
-      <p className={cn("truncate opacity-70 tabular-nums", compact && "shrink-0")}>
-        {formatMinutes(start)} – {formatMinutes(start + task.durationMin)}
+      <p className={cn("truncate opacity-70 tabular-nums", compact && (lanes > 1 ? "hidden" : "shrink-0 text-[10px]"))}>
+        {formatMinutes(start)} – {start + task.durationMin === DAY_MINUTES ? "24:00" : formatMinutes(start + task.durationMin)}
       </p>
+      <button type="button" aria-label={`${done ? "取消完成" : "完成"}${task.title}第${task.position}段`}
+        aria-pressed={done} onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}
+        onClick={() => onToggle(task.id)}
+        className="absolute top-0 left-0 z-10 grid h-full max-h-6 w-6 place-items-center">
+        <span className={cn("grid place-items-center rounded-full border", height < 20 ? "size-3" : "size-4", done ? "bg-success text-white border-success" : "border-primary/70")}>
+          {done && <Check size={12}/>}
+        </span>
+      </button>
       <button
         type="button"
         title="移出时刻表"
@@ -238,7 +254,7 @@ function Block({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onClick={() => onUnschedule(task.id)}
-        className="absolute top-1 right-1 rounded-md p-0.5 pointer-fine:opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/10"
+        className="absolute top-0 right-0 z-10 grid h-full max-h-6 w-6 place-items-center rounded-md pointer-fine:opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black/10"
       >
         <X className="size-3.5" />
       </button>
@@ -247,7 +263,7 @@ function Block({
         onPointerDown={startResize}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
-        className="absolute inset-x-0 bottom-0 flex h-2 cursor-ns-resize justify-center opacity-0 transition group-hover:opacity-100"
+        className={cn("absolute inset-x-5 bottom-0 flex cursor-ns-resize justify-center opacity-0 transition group-hover:opacity-100", compact ? "h-1" : "h-2")}
       >
         <span className="mt-0.5 h-1 w-6 rounded-full bg-current opacity-40" />
       </div>

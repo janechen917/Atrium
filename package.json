@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-notes.ts --if-present",
+    "predev": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-notes.ts --if-present && npm run db:slots -- --if-present",
+    "db:slots": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-slots.ts",
     "db:notes": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-notes.ts",
     "dev": "next dev",
     "build": "next build",

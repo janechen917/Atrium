@@ -1,3 +1,4 @@
+import { templates, withSlots } from "@/modules/daily/schedule";
 import { withMentions, withTaskMentions } from "./mentions";
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/core/db/client";
@@ -45,7 +46,9 @@ export function personalExport(userId: number, resource: "moments" | "daily") {
   }
   return db.transaction((tx) => ({
     ...meta,
-    tasks: withTaskMentions(db.$client, userId, tx.select().from(dailyTasks).where(eq(dailyTasks.userId, userId)).all(), true),
+    version: 2,
+    quickTasks: templates(userId),
+    tasks: withSlots(userId, withTaskMentions(db.$client, userId, tx.select().from(dailyTasks).where(eq(dailyTasks.userId, userId)).all(), true)),
     reviews: tx.select().from(dailyReviews).where(eq(dailyReviews.userId, userId)).all(),
     timeEntries: tx.select().from(dailyTimeEntries).where(eq(dailyTimeEntries.userId, userId)).all(),
   }));
