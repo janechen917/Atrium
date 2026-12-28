@@ -7,7 +7,7 @@ export function cn(...classes: Array<string | false | null | undefined>) {
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-2xl border border-border/70 bg-surface p-5 shadow-card", className)}>
+    <div className={cn("ui-card rounded-2xl border border-border/70 bg-surface p-5 shadow-card", className)}>
       {children}
     </div>
   );
@@ -15,9 +15,9 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex items-start justify-between gap-4">
+    <div className="module-toolbar mb-6 flex items-start justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="module-title text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="mt-1 text-sm text-muted">{description}</p>}
       </div>
       {actions}
@@ -38,7 +38,7 @@ export function Button({ variant = "primary", className, ...props }: ButtonProps
     <button
       type="button"
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
+        "ui-button inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
         styles,
         className,
       )}

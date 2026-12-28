@@ -110,7 +110,7 @@ function Personal({ counts, pin }: { counts: ReturnType<typeof personalCounts>; 
 function FullBackup({ summary, pin }: { summary: Summary; pin: boolean }) {
   const { databaseBytes, uploadBytes, fileCount } = summary;
   return (
-    <section className="relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-surface p-5 shadow-card sm:p-7">
+    <section className="backup-panel relative isolate overflow-hidden rounded-3xl border border-primary/15 bg-surface p-5 shadow-card sm:p-7">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-primary/10 via-primary/[.025] to-transparent"
@@ -260,7 +260,7 @@ async function Content() {
         description={personal ? "备份到本机，或按模块导出。" : "下载并保存自己的记录。"}
         actions={<Refresh />}
       />
-      <div className="grid gap-5">
+      <div className="data-sections grid gap-5">
         {personal &&
           (summary ? (
             <FullBackup summary={summary} pin={pin} />

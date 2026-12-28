@@ -95,9 +95,9 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
   return (
     <FinanceAccess value={access}>
       <MotionConfig reducedMotion="user">
-        <div className={cn(styles.finance, "mx-auto min-w-0 max-w-[1440px] space-y-4 sm:space-y-5")}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-semibold tracking-tight max-[360px]:text-2xl">Finance</h1>
+        <div className={cn(styles.finance, "finance-workspace mx-auto min-w-0 max-w-[1440px] space-y-4 sm:space-y-5")}>
+          <div className="module-toolbar flex flex-wrap items-center justify-between gap-3">
+            <h1 className="module-title text-3xl font-semibold tracking-tight max-[360px]:text-2xl">Finance</h1>
             <div className="contents sm:flex sm:items-center sm:gap-3">
               {monthly && (
                 <div
@@ -169,7 +169,7 @@ export function Finance({ initialTab: tab }: { initialTab: string }) {
           </div>
           <nav
             aria-label="Finance 导航"
-            className="thin-scroll flex w-fit max-w-full items-center gap-0.5 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card sm:gap-1"
+            className="segmented thin-scroll flex w-fit max-w-full items-center gap-0.5 max-sm:w-full max-sm:justify-between overflow-x-auto rounded-2xl border border-border/60 bg-surface p-1 shadow-card sm:gap-1"
           >
             {Object.entries(tabs).map(([k, [v, Icon]]) => (
               <Link

@@ -9,3 +9,8 @@ export const users = sqliteTable("users", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+export const userThemes = sqliteTable("user_themes", {
+  userId: integer("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  theme: text("theme").notNull(),
+});

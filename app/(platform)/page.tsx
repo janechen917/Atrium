@@ -48,14 +48,15 @@ import { activePreview } from "@/modules/library/api";
 import { kinds, progressLabel, url, type Item } from "@/modules/library/model";
 import { Poster } from "@/modules/library/ui";
 import { Complete, RefreshHome, ReviewDate, ReviewList } from "./home-controls";
+import { Arches } from "./arches";
 import { Landscape } from "./landscape";
 
 const wall = "/m/daily/memos/photos",
   journal = "/m/daily/memos";
 const dayHref = (date: string) => "/m/daily/day/" + date;
 const ledgerHref = (date: string) => "/m/finance/transactions?month=" + monthOf(date) + "&date=" + date;
-const panel = "min-w-0 rounded-[22px] border border-border/70 bg-surface shadow-card";
-const heading = "flex items-center gap-2 text-[17px] font-semibold tracking-tight";
+const panel = "home-panel min-w-0 rounded-[22px] border border-border/70 bg-surface shadow-card";
+const heading = "home-heading flex items-center gap-2 text-[17px] font-semibold tracking-tight";
 const smallLink = "inline-flex items-center gap-1 py-1 text-xs text-muted transition hover:text-primary";
 const step =
   "grid size-8 place-items-center rounded-lg text-muted transition hover:bg-surface-2 hover:text-foreground active:scale-95";
@@ -89,11 +90,14 @@ function Banner({
   const action =
     "flex shrink-0 items-center gap-1.5 rounded-xl px-2.5 py-2.5 text-xs font-medium shadow-sm transition hover:-translate-y-0.5 active:scale-95 min-[380px]:px-3 sm:gap-2 sm:px-4 sm:text-sm";
   return (
-    <header className="relative isolate overflow-hidden rounded-[26px] bg-[#ebeaff] px-4 py-5 text-[#292856] shadow-card min-[380px]:px-5 sm:px-8 sm:py-7 dark:bg-[#232445] dark:text-white">
-      <Landscape />
-      <div className="absolute inset-0 bg-linear-to-r from-[#ebeaff] from-12% via-[#ebeaff]/85 via-35% sm:from-25% sm:via-45% to-transparent to-80% dark:from-[#232445] dark:via-[#232445]/85 dark:to-[#232445]/20" />
+    <header className="home-banner relative isolate overflow-hidden rounded-[26px] bg-[#ebeaff] px-4 py-5 text-[#292856] shadow-card min-[380px]:px-5 sm:px-8 sm:py-7 dark:bg-[#232445] dark:text-white">
+      <div className="banner-arches"><Arches /></div>
+      <div className="banner-lake">
+        <Landscape />
+        <div className="absolute inset-0 bg-linear-to-r from-[#ebeaff] from-12% via-[#ebeaff]/85 via-35% sm:from-25% sm:via-45% to-transparent to-80% dark:from-[#232445] dark:via-[#232445]/85 dark:to-[#232445]/20" />
+      </div>
       <div className="relative">
-        <div className="flex items-center gap-2 text-xs font-medium text-[#57579a] sm:text-sm dark:text-indigo-200">
+        <div className="banner-date flex items-center gap-2 text-xs font-medium text-[#57579a] sm:text-sm dark:text-indigo-200">
           <Icon size={17} />
           {day.slice(0, 4)}年{shortDate(day)}
           <span className="size-1 rounded-full bg-current opacity-40" />
@@ -617,7 +621,7 @@ async function Dashboard({ searchParams }: PageProps<"/">) {
     ])
     .filter((m) => !["/m/daily", journal, "/m/finance", "/m/library"].includes(m.href));
   return (
-    <div className="mx-auto max-w-[1200px] space-y-4 sm:space-y-5">
+    <div className="home-dashboard mx-auto max-w-[1200px] space-y-4 sm:space-y-5">
       <RefreshHome />
       <Banner day={day} name={user.username} daily={daily} finance={finance} />
       <Metrics day={day} summary={current} finance={flows} />

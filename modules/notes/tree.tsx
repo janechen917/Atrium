@@ -139,7 +139,7 @@ export function Tree({ folders, notes, active, uid }: Props) {
           <Row item={f} active={false} menu={() => setModal({ mode: "menu", item: f })}>
             <button aria-expanded={open} title={f.name} className={cn(
               "flex min-w-0 flex-1 items-center gap-1.5 text-left",
-              root ? "py-3 text-base leading-snug font-semibold" :
+              root ? "folder-title py-3 text-base leading-snug font-semibold" :
               depth === 1 ? "py-2.5 text-sm font-medium" : "py-2 text-[13px] font-medium text-foreground/80",
             )}
               onClick={() => remember(open ? [...closed, f.id] : closed.filter(id => id !== f.id))}>
@@ -170,9 +170,9 @@ export function Tree({ folders, notes, active, uid }: Props) {
   const found = q ? notes.filter(n => matches.has(n.id)) : [];
   const menuClass = btn + " w-full justify-start py-3";
   return (
-    <section className="rounded-3xl border border-border/70 bg-surface p-4 shadow-card">
-      <div className="flex items-center justify-between">
-        <Link href="/m/notes" className="text-xl font-semibold tracking-tight">Notes</Link>
+    <section className="notes-tree rounded-3xl border border-border/70 bg-surface p-4 shadow-card">
+      <div className="directory-heading flex items-center justify-between">
+        <Link href="/m/notes" className="module-title text-xl font-semibold tracking-tight">Notes</Link>
         <button className={btn + " bg-primary/8 text-primary"} onClick={() => setModal({ mode: "create" })}>
           <FolderPlus size={16}/>新建目录
         </button>

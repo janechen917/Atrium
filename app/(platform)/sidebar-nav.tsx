@@ -13,6 +13,7 @@ const within = (pathname: string, href: string) => pathname === href || pathname
 function LinkView({ href, children, active }: Props & { active: boolean }) {
   return (
     <Link
+      aria-current={active ? "page" : undefined}
       href={href}
       className={cn(
         "flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-2 text-sm transition md:gap-3 md:px-3",

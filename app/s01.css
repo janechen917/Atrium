@@ -1,0 +1,270 @@
+.banner-arches { display: none; }
+
+:root:has(.theme-picker[data-theme="S01"]) {
+  --background: #f8f9fb;
+  --surface: #fff;
+  --surface-2: #f1f2f6;
+  --foreground: #20212b;
+  --muted: #656876;
+  --border: #e3e4eb;
+  --primary: #5e61cc;
+  --nav-surface: #f4f5f8;
+  --banner: #f1f2fc;
+  --shadow-card: 0 1px 2px #00000005;
+
+  @media (prefers-color-scheme: dark) {
+    --background: #101116;
+    --surface: #191a21;
+    --surface-2: #23242e;
+    --foreground: #eeeef5;
+    --muted: #a6a8b9;
+    --border: #30323d;
+    --primary: #a6a8ff;
+    --primary-foreground: #17182a;
+    --nav-surface: #15161d;
+    --banner: #22243d;
+    --shadow-card: 0 1px 2px #0002;
+  }
+
+  .platform-nav { background: var(--nav-surface); }
+  .platform-nav a { border-radius: 7px; }
+  .platform-nav a[aria-current] { box-shadow: inset 0 0 0 1px #5e6ad219; }
+  .banner-lake { display: none; }
+  .banner-arches { display: block; }
+  .home-banner, .home-panel {
+    border: 1px solid var(--border);
+    border-radius: 11px;
+  }
+  .home-banner {
+    background: var(--banner);
+    color: var(--foreground);
+  }
+  .home-banner h1 { text-shadow: 0 0 5px var(--banner), 0 0 10px var(--banner); }
+  @media (max-width: 767px) {
+    .banner-arches svg { mask-image: linear-gradient(90deg, transparent 15%, #0003 56%, #000 98%); }
+  }
+  .banner-date { color: var(--muted); }
+  .banner-date svg { color: var(--primary); }
+  .home-banner a {
+    background: var(--surface);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    box-shadow: var(--shadow-card);
+  }
+  .home-banner a:first-child {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: transparent;
+  }
+  .home-banner a:hover { filter: brightness(.95); }
+  .home-heading { font-size: 15px; }
+  .home-panel { transition-property: transform, border-color, color; }
+  .home-panel:hover { border-color: color-mix(in srgb, var(--primary) 25%, var(--border)); }
+
+  @media (min-width: 768px) {
+    .platform-nav { width: 212px; }
+    .platform-nav > div:first-child { padding: 28px; font-size: 23px; }
+    .platform-nav > div:first-child > span { font-size: inherit; letter-spacing: -.04em; }
+    .platform-nav nav { gap: 1px; }
+    .platform-nav a, .platform-nav button[aria-haspopup] { font-size: 13px; padding-block: 9px; }
+    .platform-nav a:not([aria-current]), .platform-nav button[aria-haspopup] { color: var(--muted); }
+    .home-dashboard > :not(:last-child) { margin-block-end: 14px; }
+    .home-dashboard > .grid, .home-dashboard > .grid > .grid { gap: 14px; }
+    .home-panel { padding: 19px; }
+    .home-banner { padding: clamp(26px, 2.5vw, 42px); }
+    .home-banner h1 { font-size: clamp(32px, 3vw, 48px); line-height: 1.2; letter-spacing: -.045em; }
+    .home-banner a, .banner-date { font-size: 13px; }
+  }
+  /* 公共组件和各模块的 Tailwind 圆角共用同一组尺寸，圆形控件保持不变。 */
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 7px;
+  --radius-2xl: 10px;
+  --radius-3xl: 11px;
+  --panel-gap: 14px;
+  --shadow-pop: 0 1px 4px #1214360a, 0 12px 36px -8px #12143633;
+  @media (prefers-color-scheme: dark) {
+    --shadow-pop: 0 2px 6px #0004, 0 16px 40px -8px #0009;
+  }
+
+  /* 紧凑页头延续首页的弧线。装饰层不裁切月份选择器或影响吸顶。 */
+  .module-toolbar {
+    position: relative;
+    isolation: isolate;
+    align-items: center;
+    min-height: 72px;
+    padding: 14px 19px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-3xl);
+    background: var(--banner);
+    box-shadow: var(--shadow-card);
+  }
+  .module-toolbar::before, .notes-heading::before, .directory-heading::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(58%, 440px);
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background:
+      radial-gradient(circle at 60% 24%, var(--primary) 0 6px, transparent 7px),
+      repeating-radial-gradient(ellipse 100px 140px at 47% 168%,
+        transparent 0 4px, var(--primary) 4.5px 5px, transparent 5.6px 7px);
+    mask-image: linear-gradient(90deg, transparent, #000 35%, #000 58%, transparent 92%);
+    opacity: .28;
+  }
+  .module-title {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -.035em;
+    line-height: 1.25;
+  }
+  .module-toolbar p { font-size: 13px; }
+  .module-toolbar:where(.mb-5, .mb-6) { margin-bottom: var(--panel-gap); }
+  .module-toolbar :where(.ui-button, a.shadow-card) { font-size: 13px; }
+  .module-toolbar :where(.ui-button, a):focus-visible { outline-offset: 2px; }
+  .ui-card, .finance-metrics > div, .notes-tree, .notes-workspace > :is(article, section) {
+    border-radius: var(--radius-3xl);
+    border-color: var(--border);
+  }
+  .ui-card :is(h2,h3).font-semibold, .ledger-entry h2, .data-sections h2 {
+    font-size: 15px;
+    letter-spacing: -.02em;
+  }
+  .ui-button.bg-primary, .backup-panel a.bg-primary, .moment-accent {
+    box-shadow: var(--shadow-card);
+  }
+  :is(input,textarea,select):not([type=checkbox],[type=radio],[type=range]):where(.rounded-xl,.rounded-2xl) {
+    border-radius: var(--radius-xl);
+  }
+  :is(input,textarea,select):focus-visible:where(.rounded-xl,.rounded-2xl) {
+    outline: 2px solid color-mix(in srgb, var(--primary) 26%, transparent);
+    outline-offset: 1px;
+  }
+  .segmented {
+    padding: 3px;
+    border-radius: 9px;
+    background-color: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .segmented > :is(a,button) { border-radius: 6px; }
+  .segmented > a[aria-current], .segmented > button[aria-pressed=true] {
+    background-color: var(--surface);
+    color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--border), var(--shadow-card);
+  }
+  dialog.bg-surface {
+    border-radius: 13px;
+    box-shadow: 0 0 0 1px var(--border), var(--shadow-pop);
+  }
+  dialog.bg-surface::backdrop { background-color: #10122452; backdrop-filter: blur(3px); }
+
+  /* Daily */
+  .calendar-toolbar, .day-toolbar { min-height: 58px; padding-block: 8px; }
+  .calendar-cell { border-radius: 9px; }
+  .calendar-cell:where(:not(:hover,.border-primary)) { border-color: var(--border); }
+  .calendar-cell.border-primary { background-color: var(--banner); }
+  .day-layout > .grid, .finance-dashboard, .finance-dashboard > :is(.grid,.flex),
+  .notes-workspace, .data-sections { gap: var(--panel-gap); }
+  .day-layout > :not(:last-child), .finance-workspace > :not(:last-child) {
+    margin-block-end: var(--panel-gap);
+  }
+  .quick-task-button {
+    padding-inline: 10px 14px;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-card);
+  }
+  .quick-task-button > span { background: transparent; }
+  .task-panel {
+    background: var(--surface);
+    border-radius: var(--radius-3xl);
+  }
+
+  /* Moments */
+  .moment-row, .moment-card { border-radius: var(--radius-3xl); }
+  .moment-card { padding-block: 15px; }
+  .moment-card:where(:not(:hover,.ring-4,.ring-amber-400\/40)) { --tw-ring-color: var(--border); }
+  .moment-accent { background: var(--primary); color: var(--primary-foreground); }
+
+  /* Finance */
+  .finance-metrics > div { padding-block: 15px; }
+  .finance-workspace .module-toolbar .ui-button { min-height: 36px; }
+  @media (max-width: 359px) {
+    .finance-workspace .module-toolbar { gap: 6px; padding-inline: 8px; }
+    .finance-workspace .module-title { font-size: 19px; }
+  }
+  .ledger-keys button {
+    border-radius: var(--radius-xl);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent);
+  }
+  .ledger-keys .text-xl { font-size: 18px; }
+  .finance-workspace nav.segmented a { font-size: 13px; }
+
+  /* Notes */
+  .notes-tree .module-title { font-size: 20px; }
+  .notes-tree .folder-title { font-size: 14px; padding-block: 9px; }
+  .notes-tree input { border: 1px solid var(--border); background: var(--background); }
+  .directory-heading::before { display: none; }
+  @media (max-width: 1023px) {
+    .directory-heading {
+      position: relative;
+      isolation: isolate;
+      margin: -16px -16px 0;
+      padding: 12px 16px;
+      border-radius: var(--radius-3xl) var(--radius-3xl) 0 0;
+      border-bottom: 1px solid var(--border);
+      background: var(--banner);
+    }
+    .directory-heading::before { display: block; opacity: .12; }
+    .directory-heading button { background: var(--surface); }
+    .notes-heading::before { display: none; }
+  }
+  .notes-heading {
+    position: relative;
+    isolation: isolate;
+    background: var(--banner);
+    border-radius: var(--radius-2xl);
+    margin-bottom: 18px;
+    padding: 15px;
+  }
+  .notes-heading h2 { font-size: 18px; letter-spacing: -.025em; }
+  .notes-heading > span { padding: 8px; background: var(--surface); }
+  .notes-workspace article h1 { font-size: clamp(21px, 2.1vw, 28px); }
+
+  /* Library 与数据管理 */
+  .bg-primary.text-white, .aria-pressed\:text-white[aria-pressed=true], .aria-\[current\]\:text-white[aria-current] {
+    color: var(--primary-foreground);
+  }
+  .shelf-panel { background-image: none; }
+  .shelf-glow, .backup-panel > [aria-hidden] { display: none; }
+  .shelf-tabs button { font-size: 14px; font-weight: 500; }
+  .shelf-tabs button > span { height: 2px; }
+  .backup-panel { border-color: var(--border); }
+  .backup-panel > div > div > span { background: var(--banner); }
+
+  @media (min-width: 768px) {
+    .ui-card:where(.p-5), .backup-panel { padding: 19px; }
+    .finance-metrics { gap: var(--panel-gap); }
+    .finance-workspace nav.segmented a { padding: 8px 14px; }
+    .notes-workspace > section { padding: 20px; }
+    .notes-workspace > article { padding: clamp(24px, 3vw, 38px); }
+  }
+  @media (max-width: 767px) {
+    --panel-gap: 12px;
+    .module-toolbar { padding: 12px; min-height: 60px; }
+    .module-toolbar::before { opacity: .13; }
+    .module-title { font-size: 21px; }
+    .module-toolbar p { font-size: 12px; }
+    .module-toolbar :where(.ui-button, a.shadow-card) { padding-inline: 9px; }
+    .calendar-toolbar, .day-toolbar { padding: 5px 8px; min-height: 48px; }
+    .calendar-cell { border-radius: 7px; }
+    .day-toolbar { padding-inline: 2px; }
+    .week-toolbar .module-title, .calendar-toolbar .module-title { font-size: 18px; }
+    .finance-metrics > div { padding-block: 11px; }
+  }
+  @media (max-width: 639px) {
+    dialog.shelf-dialog { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  }
+}

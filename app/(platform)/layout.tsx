@@ -3,6 +3,9 @@ import { Database, House, LogOut, UserRound } from "lucide-react";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/core/auth/current-user";
 import { modules } from "@/modules.config";
+import { getTheme } from "@/core/db/theme";
+import { Brand } from "@/core/ui/brand";
+import { Appearance } from "./appearance";
 import { NavLink } from "./sidebar-nav";
 
 // Moments 是 Daily 的子入口，展开后单独排序。未指定的入口按注册顺序排在最后。
@@ -13,6 +16,11 @@ const navigation = modules.flatMap(({ id, name, icon, entries = [] }) => {
   const children = entries.map(e => ({ ...e, href: `${href}/${e.path}`, exclude: [] as string[] }));
   return [{ name, icon, href, exclude: children.map(e => e.href) }, ...children];
 }).sort((a, b) => (rank.get(a.href) ?? order.length) - (rank.get(b.href) ?? order.length));
+
+async function ThemePicker() {
+  const user = await getCurrentUser();
+  return user && <Appearance key={user.id} initial={getTheme(user.id)} />;
+}
 
 async function UserBadge() {
   const user = await getCurrentUser();
@@ -27,10 +35,10 @@ async function UserBadge() {
 export default function PlatformLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex shrink-0 flex-col border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
+      <aside className="platform-nav relative flex shrink-0 flex-col border-b border-border bg-surface md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0">
         <div className="flex items-center justify-between px-5 py-4">
-          <span className="text-lg font-semibold">Atrium</span>
-          <div className="-my-1 -mr-2 md:hidden">
+          <Brand />
+          <div className="-my-1 -mr-2 flex md:hidden">
             <NavLink href="/data"><Database className="size-4" />数据管理</NavLink>
           </div>
         </div>
@@ -46,6 +54,9 @@ export default function PlatformLayout({ children }: LayoutProps<"/">) {
             </NavLink>
           ))}
         </nav>
+        <Suspense fallback={null}>
+          <ThemePicker />
+        </Suspense>
         <div className="hidden px-3 pb-3 md:block">
           <NavLink href="/data"><Database className="size-4" />数据管理</NavLink>
         </div>

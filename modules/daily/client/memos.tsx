@@ -129,7 +129,7 @@ export function MemoJournal({ counts, stats, ...feed }: FeedProps & {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label="筛选 Moments" className="flex gap-1 rounded-2xl bg-surface-2 p-1">
+        <div role="group" aria-label="筛选 Moments" className="segmented flex gap-1 rounded-2xl bg-surface-2 p-1">
           {[false, true].map((onlyStars) => (
             <button
               key={String(onlyStars)}
@@ -412,7 +412,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       viewport={{ once: true, margin: "-20px" }}
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       id={`moment-${memo.id}`}
-      className="group flex scroll-mt-28 items-start rounded-[20px]"
+      className="moment-row group flex scroll-mt-28 items-start rounded-[20px]"
     >
       <time className="hidden w-[4.25rem] shrink-0 pt-5 pr-4 text-right text-xs font-medium text-muted tabular-nums sm:block">
         {formatMinutes(memo.minute)}
@@ -425,7 +425,7 @@ function MemoRow({ memo, query, actions }: { memo: MemoEntry; query: string; act
       />
       <div
         className={cn(
-          "relative ml-3 min-w-0 flex-1 rounded-[20px] bg-surface px-4 py-4 shadow-card ring-1 transition-[box-shadow,background-color] sm:ml-4 sm:px-5",
+          "moment-card relative ml-3 min-w-0 flex-1 rounded-[20px] bg-surface px-4 py-4 shadow-card ring-1 transition-[box-shadow,background-color] sm:ml-4 sm:px-5",
           editing
             ? "ring-4 ring-primary/10"
             : favorite

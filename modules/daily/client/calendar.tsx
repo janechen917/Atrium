@@ -323,7 +323,7 @@ export function MonthCalendar({
           {/* 吸顶：月份标题、汇总和星期行，往下滚动时保持在窗口顶部 */}
           <div ref={header} className="sticky top-0 z-30 -mx-4 space-y-2 border-b border-border/60 bg-background/85 px-4 pt-1 sm:space-y-3 sm:pt-3 pb-2.5 backdrop-blur-md md:-mx-10 md:px-10">
             {/* 顶部：月份标题 + 切换 */}
-            <div className="flex flex-wrap items-center justify-between gap-1 sm:gap-3">
+            <div className="module-toolbar calendar-toolbar flex flex-wrap items-center justify-between gap-1 sm:gap-3">
               <div ref={pickerRef} className="relative">
                 <button
                   aria-expanded={pickerOpen}
@@ -331,7 +331,7 @@ export function MonthCalendar({
                   onClick={() => setPickerOpen((o) => !o)}
                   className="group -ml-2 flex items-center gap-0.5 sm:gap-2 rounded-xl px-2 py-1 transition hover:bg-surface-2"
                 >
-                  <span ref={title} aria-live="polite" aria-atomic="true" className="whitespace-nowrap text-lg min-[360px]:text-xl sm:text-3xl font-semibold tracking-tight tabular-nums">
+                  <span ref={title} aria-live="polite" aria-atomic="true" className="module-title whitespace-nowrap text-lg min-[360px]:text-xl sm:text-3xl font-semibold tracking-tight tabular-nums">
                     {y}年{m}月
                   </span>
                   <ChevronRight className={cn("size-4 text-muted motion-safe:transition-transform motion-safe:duration-200", pickerOpen && "rotate-90")} />
@@ -528,7 +528,7 @@ function DayCell({
         onPointerEnter={() => { if (!draggingId) router.prefetch(href); }}
         onFocus={(e) => { if (e.target === e.currentTarget) router.prefetch(href); }}
         className={cn(
-          "group flex h-[4.25rem] min-w-0 cursor-pointer flex-col items-center rounded-xl border bg-surface px-0.5 py-1 sm:items-stretch motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-150 outline-2 outline-transparent -outline-offset-2 hover:shadow-card hover:border-primary/45 active:bg-primary/10 focus-visible:ring-4 focus-visible:ring-primary/20 sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
+          "calendar-cell group flex h-[4.25rem] min-w-0 cursor-pointer flex-col items-center rounded-xl border bg-surface px-0.5 py-1 sm:items-stretch motion-safe:transition-[background-color,border-color,box-shadow] motion-safe:duration-150 outline-2 outline-transparent -outline-offset-2 hover:shadow-card hover:border-primary/45 active:bg-primary/10 focus-visible:ring-4 focus-visible:ring-primary/20 sm:h-36 sm:rounded-2xl lg:h-40 sm:p-2",
           isOver ? "border-primary bg-primary/10 shadow-pop ring-4 ring-primary/20" : isToday ? "border-primary ring-2 ring-primary/25" : "border-border/70",
           !inMonth && !isOver && "opacity-50",
         )}

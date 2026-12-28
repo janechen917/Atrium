@@ -96,8 +96,8 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
   return (
     <TaskEditor>
     <div className="mx-auto max-w-[1520px] space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold tracking-tight sm:text-2xl">{range}</h1>
+      <div className="module-toolbar week-toolbar flex flex-wrap items-center justify-between gap-2">
+        <h1 className="module-title text-lg font-semibold tracking-tight sm:text-2xl">{range}</h1>
         <div className="flex items-center gap-1 max-sm:w-full">
           <Link
             href={"/m/daily/month/" + monthOf(date)}
@@ -152,7 +152,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
         <span className="hidden text-xs text-muted sm:block lg:hidden">周视图</span>
       </div>
       <div
-        className={cn("rounded-[22px] border border-border/80 bg-surface shadow-card", !agenda && "lg:hidden")}
+        className={cn("ui-card rounded-[22px] border border-border/80 bg-surface shadow-card", !agenda && "lg:hidden")}
       >
         <nav
           aria-label="本周日期"
@@ -255,7 +255,7 @@ export function WeekCalendar({ date, today, days }: { date: string; today: strin
         ))}
       </div>
       {!agenda && (
-        <div className="hidden rounded-[22px] border border-border bg-surface shadow-card lg:block">
+        <div className="ui-card hidden rounded-[22px] border border-border bg-surface shadow-card lg:block">
           <div
             className={cn(
               row,

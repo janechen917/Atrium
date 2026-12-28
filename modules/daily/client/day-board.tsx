@@ -419,7 +419,7 @@ function Group({
       layout="position"
       animate={{ scale: isOver ? 1.01 : 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 36 }}
-      className={cn("rounded-2xl border p-3 sm:p-4 shadow-card transition-[border-color,box-shadow]", t.panel, dropHint && (isOver ? t.over : t.target))}
+      className={cn("task-panel rounded-2xl border p-3 sm:p-4 shadow-card transition-[border-color,box-shadow]", t.panel, dropHint && (isOver ? t.over : t.target))}
     >
       <button
         type="button"

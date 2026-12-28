@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { Brand } from "@/core/ui/brand";
 import { Button, Card, Input } from "@/core/ui";
 
 export default function LoginPage() {
@@ -32,8 +33,8 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <Card className="w-full max-w-sm">
-        <h1 className="mb-1 text-xl font-semibold">登录</h1>
-        <p className="mb-6 text-sm text-muted">欢迎回到 Atrium</p>
+        <h1 className="mb-1 text-xl font-semibold"><Brand /><span className="sr-only">登录</span></h1>
+        <p className="mb-6 text-sm text-muted">欢迎回来，请登录</p>
         <form onSubmit={onSubmit} className="space-y-4">
           <label className="block space-y-1.5">
             <span className="text-sm">用户名</span>

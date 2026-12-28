@@ -92,7 +92,7 @@ function Welcome({ add }: { add: () => void }) {
     >
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_30%,rgba(138,129,227,0.14),transparent_65%)]"
+        className="shelf-glow pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_30%,rgba(138,129,227,0.14),transparent_65%)]"
       />
       <div aria-hidden className="mb-9 flex items-center justify-center">
         {(["book", "movie", "tv"] as const).map((kind, i) => {
@@ -253,9 +253,9 @@ export function Library({ initial, filmSearchEnabled, selected }: { initial: Ite
   const add = () => open("picker");
   return (
     <div className="mx-auto max-w-[1180px] pb-10">
-      <header className="mb-5 flex items-center justify-between gap-3 sm:mb-6">
+      <header className="module-toolbar mb-5 flex items-center justify-between gap-3 sm:mb-6">
         <div className="flex items-center gap-3">
-          <h1 className="text-[29px] font-bold tracking-[-.045em] sm:text-[34px]">Library</h1>
+          <h1 className="module-title text-[29px] font-bold tracking-[-.045em] sm:text-[34px]">Library</h1>
           <span className="hidden text-sm text-muted sm:inline">我的影音书库</span>
         </div>
         <Button onClick={add} className="py-2.5 pl-3.5 pr-4 shadow-sm shadow-primary/15">
@@ -263,7 +263,7 @@ export function Library({ initial, filmSearchEnabled, selected }: { initial: Ite
           添加作品
         </Button>
       </header>
-      <div className="mb-4 flex border-b border-border gap-2 sm:gap-7" role="group" aria-label="作品类型">
+      <div className="shelf-tabs mb-4 flex border-b border-border gap-2 sm:gap-7" role="group" aria-label="作品类型">
         {types.map((k) => {
           const Icon = icon[k];
           const current = kind === k;
@@ -307,7 +307,7 @@ export function Library({ initial, filmSearchEnabled, selected }: { initial: Ite
           <section id="collection" className="space-y-5 sm:space-y-6">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div
-                className="grid grid-cols-3 rounded-[15px] bg-foreground/[.045] p-1 lg:min-w-[296px]"
+                className="segmented grid grid-cols-3 rounded-[15px] bg-foreground/[.045] p-1 lg:min-w-[296px]"
                 role="group"
                 aria-label="收藏状态"
               >

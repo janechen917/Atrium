@@ -329,4 +329,4 @@ export function MemoEditor({
 
 /** 随手记统一的渐变色 */
 export const MEMO_GRADIENT =
-  "bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)]";
+  "moment-accent bg-gradient-to-br from-primary to-[color-mix(in_oklab,var(--primary),#ec4899_55%)]";

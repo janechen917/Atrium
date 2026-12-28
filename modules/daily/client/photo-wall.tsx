@@ -36,8 +36,8 @@ export function PhotoWall({ total, months, pages, photos, month, page }: Props) 
         <ChevronLeft size={16} />
         Moments
       </Link>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
+      <div className="module-toolbar flex flex-wrap items-center justify-between gap-2">
+        <h1 className="module-title text-2xl font-semibold tracking-tight">
           照片墙<span className="ml-3 text-sm font-normal text-muted">{total} 张</span>
         </h1>
         {!!total && (

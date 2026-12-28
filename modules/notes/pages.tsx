@@ -23,7 +23,7 @@ export function Page({ user, slug }: ModulePageContext) {
   const source = "/m/daily/memos?moment=" + note?.id;
   const recent = [...notes].sort((a,b) => b.updatedAt - a.updatedAt).slice(0,5);
   return (
-    <div className="mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]">
+    <div className="notes-workspace mx-auto grid max-w-7xl items-start gap-5 lg:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]">
       <aside className={`min-w-0 lg:sticky lg:top-6 lg:block ${memo ? "hidden" : ""}`}>
         <Tree folders={folders} notes={notes} active={note} uid={user.id}/>
       </aside>
@@ -56,7 +56,7 @@ export function Page({ user, slug }: ModulePageContext) {
         </article>
       ) : (
         <section className={`min-w-0 rounded-3xl border border-border/70 bg-surface p-6 shadow-card sm:p-9 ${!slug.length && !notes.length ? "hidden lg:block" : ""}`}>
-          <div className="mb-6 flex items-center gap-3">
+          <div className="notes-heading mb-6 flex items-center gap-3">
             <span className="rounded-2xl bg-primary/10 p-3 text-primary"><BookOpen size={24}/></span>
             <h2 className="text-xl font-semibold">{slug.length ? "这篇笔记已移出或不存在" : notes.length ? "最近更新" : "从一条 Moment 开始"}</h2>
           </div>

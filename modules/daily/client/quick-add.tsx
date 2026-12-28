@@ -150,7 +150,7 @@ export function QuickAdd({
       whileHover={{ scale: 1.03 }}
       whileTap={{ scale: 0.95 }}
       transition={{ type: "spring", stiffness: 520, damping: 38 }}
-      className="group flex items-center gap-1.5 rounded-full bg-primary py-2 pr-3 pl-1.5 sm:gap-2 sm:py-1.5 sm:pr-4 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
+      className="quick-task-button group flex items-center gap-1.5 rounded-full bg-primary py-2 pr-3 pl-1.5 sm:gap-2 sm:py-1.5 sm:pr-4 text-sm font-medium text-primary-foreground shadow-md shadow-primary/30"
       {...extra}
     >
       <span className={cn("flex size-6 items-center justify-center rounded-full bg-white/20 transition group-hover:rotate-90", popover && open && "rotate-45 group-hover:rotate-45")}>

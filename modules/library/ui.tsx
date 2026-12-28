@@ -14,7 +14,7 @@ export const tap =
 export const chip = "shrink-0 rounded-full px-3.5 py-2 text-sm font-medium " + tap;
 export const field =
   "block w-full min-w-0 rounded-xl border border-border bg-surface px-3 py-2.5 text-base sm:text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary";
-export const panel = "rounded-3xl border border-border/70 bg-surface shadow-card";
+export const panel = "ui-card shelf-panel rounded-3xl border border-border/70 bg-surface shadow-card";
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(base + path, options).catch(() => {
     throw new Error("网络连接失败，请稍后再试");
@@ -131,7 +131,7 @@ export function Sheet({
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) close();
       }}
-      className="fixed inset-0 m-auto mb-0 w-full max-w-xl max-h-[92svh] overflow-hidden rounded-t-[28px] bg-surface text-foreground shadow-2xl backdrop:bg-[#12152a]/40 backdrop:backdrop-blur-[6px] sm:mb-auto sm:rounded-[28px]"
+      className="shelf-dialog fixed inset-0 m-auto mb-0 w-full max-w-xl max-h-[92svh] overflow-hidden rounded-t-[28px] bg-surface text-foreground shadow-2xl backdrop:bg-[#12152a]/40 backdrop:backdrop-blur-[6px] sm:mb-auto sm:rounded-[28px]"
     >
       <div className="flex max-h-[92svh] flex-col">
         <header className="flex items-center justify-between px-5 py-4 sm:px-6">

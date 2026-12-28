@@ -156,7 +156,7 @@ function Keypad({
     <div
       role="group"
       aria-label="数字键盘"
-      className="grid touch-manipulation auto-rows-[46px] grid-cols-4 gap-1.5 select-none"
+      className="ledger-keys grid touch-manipulation auto-rows-[46px] grid-cols-4 gap-1.5 select-none"
     >
       {["1", "2", "3", "back", "4", "5", "6", "clear", "7", "8", "9", "save", "0", "."].map((key) =>
         key === "save" ? (
@@ -289,7 +289,7 @@ export function QuickEntry({ book }: { book: View }) {
   return (
     <section
       aria-label="记一笔"
-      className="@container min-w-0 rounded-3xl border border-border/70 bg-surface p-3.5 shadow-card sm:p-5"
+      className="ui-card ledger-entry @container min-w-0 rounded-3xl border border-border/70 bg-surface p-3.5 shadow-card sm:p-5"
     >
       <fieldset
         disabled={busy}
@@ -299,7 +299,7 @@ export function QuickEntry({ book }: { book: View }) {
         <div className="flex min-w-0 flex-col gap-2 @min-[660px]:gap-3">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold tracking-tight">记一笔</h2>
-            <div className="flex rounded-xl bg-surface-2 p-1" role="group" aria-label="流水类型">
+            <div className="segmented flex rounded-xl bg-surface-2 p-1" role="group" aria-label="流水类型">
               {(Object.keys(kinds) as Kind[]).map((k) => (
                 <button
                   key={k}

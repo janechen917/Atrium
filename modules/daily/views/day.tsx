@@ -24,10 +24,10 @@ export function DayView({ userId, date, fromWeek }: { userId: number; date: stri
       exit={{ "nav-back": "fade-out", "day-next": "slide-to-left", "day-prev": "slide-to-right", default: "none" }}
       default="none"
     >
-    <div className="space-y-4 sm:space-y-6">
+    <div className="day-layout space-y-4 sm:space-y-6">
       {/* 日期栏：和日历里被点击的方块是同一个“元素”，进出时互相变形 */}
       <ViewTransition {...dayTransition(date)}>
-      <div className="flex items-center gap-0.5 rounded-2xl border border-border/70 bg-surface p-1 sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5 shadow-card">
+      <div className="module-toolbar day-toolbar flex items-center gap-0.5 rounded-2xl border border-border/70 bg-surface p-1 sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5 shadow-card">
         <BackToCalendar date={date} fromWeek={fromWeek} />
         <Link href={`/m/daily/day/${addDays(date, -1)}${suffix}`} transitionTypes={["day-prev"]} className={navBtn} aria-label="前一天">
           <ChevronLeft className="size-5" />

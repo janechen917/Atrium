@@ -82,7 +82,7 @@ function MonthlyMetrics({ book }: { book: View }) {
   const points = cumulativeTotals(book.entries, days);
   return (
     <div className="@container">
-      <div className="grid min-w-0 gap-2 @min-[640px]:grid-cols-3 @min-[640px]:gap-4">
+      <div className="finance-metrics grid min-w-0 gap-2 @min-[640px]:grid-cols-3 @min-[640px]:gap-4">
         {metrics.map(({ label, read, Icon, color, expense = false }) => (
           <div
             key={label}
@@ -186,7 +186,7 @@ export function Dashboard({
   openAccount: (month: string, id: number) => void;
 }) {
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="finance-dashboard grid min-w-0 gap-4">
       <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
         <DailyBars key={book.month} report={book} open={open} />
         <Breakdown key={"groups" + book.month} report={book} open={open} />
